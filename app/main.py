@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from app.security import validate_security_configuration
 from app.services.mailer import validate_mail_configuration
@@ -41,13 +42,27 @@ app.add_middleware(RequestBodySizeLimitMiddleware)
 app.add_middleware(ResponseSecurityHeadersMiddleware)
 
 
+@app.exception_handler(DataError)
 @app.exception_handler(OverflowError)
-async def value_out_of_range(_: Request, __: OverflowError) -> JSONResponse:
+async def value_out_of_range(_: Request, __: Exception) -> JSONResponse:
+    # SQLite OverflowError, PostgreSQL DataError verir.
     # Veritabanı tamsayısına sığmayan bir kimlik ya da takvimin dışına taşan bir tarih
     # (ör. 9999-12-31 + 7 gün) kullanıcı hatasıdır; 500 yerine 422 dön.
     return JSONResponse(
         status_code=422,
         content={"detail": "A number or date is out of the supported range.", "error_code": "value_out_of_range"},
+    )
+
+
+@app.exception_handler(ValueError)
+async def reject_nul_characters(_: Request, error: ValueError) -> JSONResponse:
+    # PostgreSQL metinde NUL (0x00) saklayamaz; sürücü bunu ValueError ile bildirir.
+    # Diğer ValueError'lar gerçek hatadır, gizlenmeden 500 olarak kalır.
+    if "NUL (0x00)" not in str(error):
+        raise error
+    return JSONResponse(
+        status_code=422,
+        content={"detail": "Text cannot contain NUL characters.", "error_code": "invalid_text"},
     )
 
 

@@ -8,7 +8,8 @@ from app.schemas.validators import validate_http_url
 
 Name = Annotated[str, StringConstraints(max_length=200)]
 Role = Annotated[str, StringConstraints(max_length=200)]
-Email = Annotated[str, StringConstraints(max_length=320)]
+# Kayıt e-postasından gevşek: yalnızca biçim (a@b.c) denetlenir, alan adı politikası uygulanmaz.
+Email = Annotated[str, StringConstraints(max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
 LinkedIn = Annotated[str, StringConstraints(max_length=2048)]
 
 
