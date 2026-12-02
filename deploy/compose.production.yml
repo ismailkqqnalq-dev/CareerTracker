@@ -28,7 +28,7 @@ services:
     command: [python3, -m, uvicorn, 'app.main:app', --host, '0.0.0.0', --port, '8000', --no-proxy-headers, --no-access-log, --workers, '1']
     environment:
       APP_ENV: production
-      REGISTRATION_ENABLED: 'false'
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
       PYTHON_DOTENV_DISABLED: '1'
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a strong JWT signing key}
       DATABASE_URL: ${DATABASE_URL:?Set the PostgreSQL URL for host db with a URL-encoded password}

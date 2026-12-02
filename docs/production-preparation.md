@@ -7,9 +7,9 @@ Only Caddy publishes ports. Backend/database have no host ports and no source-co
 ## Operator setup (Linux server)
 
 1. Choose an updated Linux host, firewall inbound traffic to SSH (restricted source IP), 80 and 443. Configure a DNS hostname pointing at it. Hosting, DNS, certificates and firewall have not been configured by this PR.
-2. Build `frontend/dist` with `npm ci && npm run build` in `frontend/` from the same reviewed commit as the backend image. Copy the build and `deploy/` to the host without credentials, databases or development files.
+2. Set `VITE_PRIVACY_CONTROLLER` (data controller name), `VITE_PRIVACY_CONTACT` (application address) and `VITE_PRIVACY_HOSTING` (hosting provider and country), then build `frontend/dist` with `npm ci && npm run build` in `frontend/` from the same reviewed commit as the backend image. Copy the build and `deploy/` to the host without credentials, databases or development files.
 3. Create a private deployment environment file OUTSIDE the checkout (`chmod 600 /secure/careertracker.env`). Set `SITE_DOMAIN` to a hostname only (no scheme/path), `CADDY_IMAGE` to an audited Caddy 2 image digest, `POSTGRES_IMAGE` to an audited PostgreSQL 16 image digest and `APP_IMAGE` to the reviewed backend image digest. Choose current, scanned images; the CI smoke uses moving major tags only for tooling checks.
-4. Set `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` (at least 32 random bytes) and `DATABASE_URL` to `postgresql://careertracker:<URL-encoded-password>@db:5432/careertracker`. Do not paste secrets into Git, chat, shell history or logs. The database URL and database password must agree. Registration is deliberately closed.
+4. Set `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` (at least 32 random bytes) and `DATABASE_URL` to `postgresql://careertracker:<URL-encoded-password>@db:5432/careertracker`. Do not paste secrets into Git, chat, shell history or logs. The database URL and database password must agree. Registration is deliberately closed; set `REGISTRATION_ENABLED=true` only after the privacy notice details below are complete.
 5. Ensure subnet `172.30.40.0/24` does not overlap the host/VPN. If changed, update both proxy IP and `TRUSTED_PROXY_IPS`. Only Caddy's fixed IP is trusted. Uvicorn proxy interpretation is disabled so the application validates forwarded IPs itself. One worker preserves the current process-local limits. No CDN/proxy is assumed ahead of Caddy.
 6. Run these commands from the repository root (never print expanded Compose configuration containing secrets):
 
@@ -53,7 +53,16 @@ on Linux use a private directory and `umask 077`. Output is NOT encrypted by thi
 
 Use the same PostgreSQL major-version tools as the server. `pg_dump -Fc` provides a consistent
 logical snapshot. Install `age` separately and keep its decryption identity offline/outside the host.
-The example below uses a public recipient, not a secret. Set `AGE_RECIPIENT` from the backup key's
+`deploy/backup_postgres.sh` takes a backup under a lock, never promotes a failed dump and removes
+backups older than `BACKUP_KEEP_DAYS` (default 14, also stated in the privacy notice) only after a
+new one succeeds. Schedule it daily from root's crontab, for example:
+
+```cron
+15 3 * * * cd /opt/careertracker && AGE_RECIPIENT=age1... deploy/backup_postgres.sh || logger -p user.err "careertracker backup failed"
+```
+
+The scheduler, alert delivery and off-host copying still have to be set up on the server.
+The manual equivalent below uses a public recipient, not a secret. Set `AGE_RECIPIENT` from the backup key's
 public recipient and keep `/secure/backups` private. Run from the repository root.
 
 ```bash
@@ -68,7 +77,7 @@ mv -n "$backup_file.partial" "$backup_file"
 
 A failed pipeline must alert the operator; never promote its partial file. Use a job lock if automated.
 Copy successful encrypted backups off-host using restricted credentials. Proposed schedule: daily,
-7 daily + 4 weekly + 3 monthly copies. This is a policy proposal, not an installed scheduler.
+14 daily copies. Longer retention must also be reflected in the privacy notice. This is a policy proposal, not an installed scheduler.
 Do not delete older backups until an off-host copy and periodic restore have succeeded.
 Monitor last successful backup age (alert after 26 hours), disk usage and TLS expiry.
 
