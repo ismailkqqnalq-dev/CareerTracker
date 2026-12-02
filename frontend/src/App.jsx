@@ -9,6 +9,7 @@ import AccountPanel from "./AccountPanel.jsx";
 import AssistantPanel from "./AssistantPanel.jsx";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
 import { ForgotPasswordForm, ResetPasswordForm, clearResetTokenFromUrl, readResetTokenFromUrl } from "./PasswordReset.jsx";
+import { PrivacyLink } from "./PrivacyNotice.jsx";
 
 const authApi = createApiClient();
 const TOKEN_KEY = "careertracker_token";
@@ -175,6 +176,7 @@ function AuthScreen({ onAuthenticated, resetToken = null, onResetHandled }) {
             <input id="remember-me" type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
             Beni hatırla (30 gün açık kalır; ortak bilgisayarda işaretleme)
           </label>
+          {mode === "register" && <p className="muted auth-privacy">Kişisel verilerinin nasıl işlendiğini kayıttan önce <PrivacyLink /> sayfasında okuyabilirsin.</p>}
           {notice && <p className="notice" role="status">{notice}</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary full-width" disabled={busy}>

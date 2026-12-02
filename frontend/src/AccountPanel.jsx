@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PrivacyLink } from "./PrivacyNotice.jsx";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -132,6 +133,7 @@ function AccountPanel({ api, token, email, onAccountDeleted }) {
       {email && <p className="muted">Giriş yapılan hesap: <strong>{email}</strong></p>}
       <ChangePasswordForm api={api} token={token} />
       <DataExportCard api={api} token={token} />
+      <p className="muted"><PrivacyLink /></p>
       <DeleteAccountForm api={api} token={token} onAccountDeleted={onAccountDeleted} />
     </div>
   );
