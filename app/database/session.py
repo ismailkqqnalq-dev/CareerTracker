@@ -5,15 +5,30 @@ from dotenv import load_dotenv
 import os
 load_dotenv()
 
-database_url = os.getenv("DATABASE_URL", "sqlite:///careertracker.db")
+def normalize_database_url(url: str) -> str:
+    """Normalize postgres:// and bare postgresql:// URLs to use psycopg2."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://") :]
+    return url
+
+
+database_url = normalize_database_url(
+    os.getenv("DATABASE_URL", "sqlite:///careertracker.db")
+)
 
 
 def create_database_engine(url: str, **engine_options):
-    if not url.startswith("sqlite"):
-        return create_engine(url, **engine_options)
+    normalized_url = normalize_database_url(url)
+    if not normalized_url.startswith("sqlite"):
+        # Verify and recycle pooled connections so serverless DB idle drops do not fail requests.
+        engine_options.setdefault("pool_pre_ping", True)
+        engine_options.setdefault("pool_recycle", 300)
+        return create_engine(normalized_url, **engine_options)
 
     sqlite_engine = create_engine(
-        url,
+        normalized_url,
         connect_args={"check_same_thread": False},
         **engine_options,
     )
