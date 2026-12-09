@@ -2,7 +2,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
-from app.database.session import Base
+from app.database.session import Base, normalize_database_url
 from app.models.opportunity import Opportunity
 from app.models.contacts import Contact
 from app.models.activities import Activity
@@ -22,8 +22,11 @@ import sys
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-database_url = os.getenv("DATABASE_URL", "sqlite:///careertracker.db")
-config.set_main_option("sqlalchemy.url", database_url)
+database_url = normalize_database_url(
+    os.getenv("DATABASE_URL", "sqlite:///careertracker.db")
+)
+# ConfigParser treats '%' as interpolation syntax; escape URL-encoded credentials.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
