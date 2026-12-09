@@ -12,9 +12,9 @@ services:
         value: production
       - key: PYTHON_DOTENV_DISABLED
         value: "1"
-      # KVKK alanları (VITE_PRIVACY_*) girildikten sonra kayıt açmak için "true" yapın.
+      # Render Blueprint için kayıtlar varsayılan olarak açıktır; yalnızca kişisel kullanım için "false" yapın.
       - key: REGISTRATION_ENABLED
-        value: "false"
+        value: "true"
       - key: EMAIL_BACKEND
         value: disabled
       # Render'ın özel ağdaki ters vekil atlamalarını sağdan sola güvenilir olarak doğrulamak için.

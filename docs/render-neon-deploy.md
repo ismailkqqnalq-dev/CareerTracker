@@ -42,14 +42,13 @@ Blueprint yerine **New + → Web Service** seçerseniz:
 
 ---
 
-## 3. Kayıt açma ve ilk hesap
+## 3. Kayıt politikası ve ilk hesap
 
-Güvenlik gereği varsayılan `REGISTRATION_ENABLED` değeri `"false"` gelir.
+`render.yaml` içinde `REGISTRATION_ENABLED` varsayılan olarak `"true"` gelir.
 
-1. `VITE_PRIVACY_CONTROLLER` ve `VITE_PRIVACY_CONTACT` değişkenlerinin doğru girildiğinden emin olun (`PrivacyNotice` derleme sırasında bu değerleri kullanır).
-2. Render → **Environment** sekmesinde `REGISTRATION_ENABLED` değerini `true` yapın ve kaydedin (servis yeniden başlar; `VITE_*` değişikliği yaptıysanız **Manual Deploy → Clear build cache & deploy** çalıştırın).
-3. Canlı URL'den kendi hesabınızı oluşturup giriş yapın.
-4. Yalnızca kendiniz kullanacaksanız hesap açtıktan sonra `REGISTRATION_ENABLED` değerini tekrar `false` yapabilirsiniz.
+1. `VITE_PRIVACY_CONTROLLER` ve `VITE_PRIVACY_CONTACT` değişkenlerinin doğru girildiğinden emin olun (`PrivacyNotice` derleme sırasında bu değerleri kullanır; sonradan değiştirirseniz **Manual Deploy → Clear build cache & deploy** çalıştırın).
+2. Canlı URL'den kendi hesabınızı oluşturup giriş yapın.
+3. Yalnızca kendiniz kullanacaksanız hesabınızı açtıktan sonra `render.yaml` içinde veya Render → **Environment** sekmesinde `REGISTRATION_ENABLED` değerini `"false"` yapıp kaydedebilirsiniz.
 
 ---
 
