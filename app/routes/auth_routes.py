@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database.session import get_db
+from app.demo import demo_locked_response, is_demo_email
 from app.models.users import User
 from app.rate_limits import (
     get_client_ip,
@@ -260,7 +261,8 @@ def request_password_reset(
         if not decision.allowed:
             return rate_limited_response(decision.retry_after)
 
-    created = password_reset_service.create_reset_token(db, str(data.email))
+    # Demo hesabı için token üretilmez; yanıt bilinmeyen e-postayla aynıdır.
+    created = None if is_demo_email(str(data.email)) else password_reset_service.create_reset_token(db, str(data.email))
     if created is not None:
         user, raw_token = created
         # SMTP birkaç saniye sürebilir; yanıt beklemeden döner.
@@ -342,6 +344,8 @@ def change_current_user_password(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if is_demo_email(current_user.email):
+        return demo_locked_response()
     if not auth_service.change_password(
         db, current_user, data.current_password, data.new_password
     ):
@@ -373,6 +377,8 @@ def delete_current_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if is_demo_email(current_user.email):
+        return demo_locked_response()
     if not auth_service.delete_user(db, current_user, data.password):
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -24,6 +24,8 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      - key: DEMO_ACCOUNT_EMAIL
+        sync: false
       - key: VITE_PRIVACY_CONTROLLER
         sync: false
       - key: VITE_PRIVACY_CONTACT

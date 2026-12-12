@@ -2,7 +2,38 @@
 
 [![Tests](https://github.com/ismailkqqnalq-dev/CareerTracker/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ismailkqqnalq-dev/CareerTracker/actions/workflows/tests.yml)
 
-İş, staj ve freelance fırsatlarını takip etmek için geliştirilen bir kariyer CRM'idir. FastAPI ve SQLAlchemy REST API'si, SQLite ile yerel ve PostgreSQL ile Docker ortamında çalışabilir. `frontend/` dizininde başvuru, kişi, görev ve aktivite yönetimi için CRM ekranları; beceri profili/eşleşmesi, beceri önerileri, OCR, ilan analizi ve başvuru analitiği akışları bulunur. Arayüz temel CRM iş akışlarını kapsar; mobil istemci ve üretim dağıtımı bu kapsamın dışındadır.
+İş, staj ve freelance fırsatlarını takip etmek için geliştirilen bir kariyer CRM'idir. FastAPI ve SQLAlchemy REST API'si, SQLite ile yerel ve PostgreSQL ile Docker ortamında çalışabilir. `frontend/` dizininde başvuru, kişi, görev ve aktivite yönetimi için CRM ekranları; beceri profili/eşleşmesi, beceri önerileri, OCR, ilan analizi ve başvuru analitiği akışları bulunur. Arayüz temel CRM iş akışlarını kapsar; mobil istemci bu kapsamın dışındadır; web uygulaması Render ve Neon üzerinde yayınlanabilir (bkz. `docs/render-neon-deploy.md`).
+
+## Canlı demo
+
+- **Canlı adres:** https://BURAYA-CANLI-ADRES
+- **Demo girişi:** `demo@careertracker.app` / `DEMO-ŞİFRESİ`
+- Ücretsiz sunucu boşta uyur; ilk açılış 30–50 saniye sürebilir.
+- Demo verileri zaman zaman sıfırlanabilir. Demo hesabında şifre değiştirme, hesap silme ve şifre sıfırlama kapalıdır.
+
+## Mimari
+
+```mermaid
+flowchart LR
+    B["Tarayıcı<br/>React + Vite SPA"] --> R
+    subgraph R["Render (Docker, tek origin)"]
+        A["app/render_asgi.py"]
+        A -->|"statik dosyalar ve SPA"| S["frontend/dist"]
+        A -->|"/api"| F["FastAPI"]
+    end
+    F --> N[("Neon PostgreSQL<br/>Frankfurt")]
+    M["Alembic migration'ları<br/>(başlangıçta alembic upgrade head)"] -.-> N
+    CI["GitHub Actions CI<br/>(pytest, Vitest, build)"] -.-> G["GitHub deposu"]
+```
+
+## Ekran görüntüleri
+
+![Genel bakış](docs/screenshots/genel-bakis.png)
+
+![Başvurular](docs/screenshots/basvurular.png)
+
+![İlan analizi](docs/screenshots/ilan-analizi.png)
+
 ## Vizyon
 
 CareerTracker, başvuru takibinden öteye geçmeyi hedefliyor: **Career Tracker AI**. Farklı platformlardan (LinkedIn, Indeed, Upwork, Fiverr) gelen iş ve freelance fırsatlarını tek yerde toplayıp ilanlardan yapılandırılmış veri çıkaran, kullanıcının becerileriyle karşılaştıran ve zamanla piyasa trendlerini analiz eden bir kariyer istihbarat platformu.

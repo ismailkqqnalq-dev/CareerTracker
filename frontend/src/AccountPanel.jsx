@@ -4,6 +4,7 @@ import { PrivacyLink } from "./PrivacyNotice.jsx";
 const MIN_PASSWORD_LENGTH = 8;
 
 function failureMessage(error, action) {
+  if (error.errorCode === "demo_account_locked") return "Demo hesabında bu işlem kapalı.";
   if (error.errorCode === "password_confirmation_failed") return "Mevcut şifre yanlış.";
   if (error.status === 422) return `Şifre en az ${MIN_PASSWORD_LENGTH}, en fazla 128 karakter olmalı.`;
   return `${action} tamamlanamadı. Lütfen tekrar dene.`;
