@@ -52,6 +52,24 @@ Blueprint yerine **New + → Web Service** seçerseniz:
 
 ---
 
+## 3.1 Herkese açık demo hesabı (isteğe bağlı)
+
+Portföy için şifresi README'de yayımlanan bir demo hesabı kullanılacaksa:
+
+1. Render → **Environment** sekmesinde `DEMO_ACCOUNT_EMAIL` değişkenini demo e-postasına (ör. `demo@careertracker.app`) ayarlayın. Bu hesapta şifre değiştirme, hesap silme ve şifre sıfırlama `403 demo_account_locked` ile kapanır; ziyaretçiler kayıtları düzenleyebilir ama başkalarını dışarıda bırakamaz. Değişken boşsa hiçbir şey değişmez.
+2. Örnek verileri Neon'a yerel kabuktan yükleyin. `DATABASE_URL`'i yalnızca bu oturum için ayarlayın (dosyaya yazmayın, `.env`'e koymayın). Önce uygulamanın en az bir kez açılmış olması gerekir (migration'lar ve beceri kataloğu hazır olsun):
+
+   ```powershell
+   $env:DATABASE_URL = "postgresql://...neon.tech/..."   # Neon bağlantı adresi
+   $env:DEMO_ACCOUNT_PASSWORD = "<demo-şifresi>"
+   python scripts/seed_demo.py --email demo@careertracker.app
+   Remove-Item Env:DATABASE_URL, Env:DEMO_ACCOUNT_PASSWORD
+   ```
+
+   Betik tekrar çalıştırılabilir: hesap varsa yalnızca o hesabın kayıtlarını siler, şifresini sıfırlar ve örnek veriyi yeniden yazar; başka kullanıcılara dokunmaz. Demo verisini sıfırlamak için aynı komutu yeniden çalıştırın.
+
+---
+
 ## 4. İsteğe bağlı: Özel alan adı ve e-posta (Şifremi Unuttum)
 
 - **Özel alan adı (GitHub Student Pack `.me` vb.):** Render → **Settings → Custom Domains** üzerinden alan adınızı ekleyin; Render otomatik HTTPS sertifikası tanımlar. Aynı origin korunduğu için oturum yenileme çerezleri (`SameSite=Strict`) ek ayar gerekmeden çalışır.

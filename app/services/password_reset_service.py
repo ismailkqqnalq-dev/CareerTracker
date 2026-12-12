@@ -13,6 +13,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.password_reset_tokens import PasswordResetToken
+from app.demo import is_demo_email
 from app.models.users import User
 from app.security import hash_password
 from app.services import mailer, session_service
@@ -93,7 +94,7 @@ def reset_password(db: Session, raw_token: str, new_password: str) -> bool:
         return False
 
     user = db.get(User, record.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or is_demo_email(user.email):
         return False
 
     # Aynı bağlantı aynı anda iki kez gönderilirse yalnızca biri kazanır.
