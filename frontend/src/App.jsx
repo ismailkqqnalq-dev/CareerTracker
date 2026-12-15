@@ -155,7 +155,8 @@ function AuthScreen({ onAuthenticated, resetToken = null, onResetHandled }) {
   }
 
   return (
-    <main className="auth-layout">
+    <main className="auth-layout auth-split">
+      <AuthShowcase />
       <section className="auth-card">
         <Brand />
         <p className="eyebrow">KARİYER TAKİBİ</p>
@@ -191,6 +192,36 @@ function AuthScreen({ onAuthenticated, resetToken = null, onResetHandled }) {
         </p>
       </section>
     </main>
+  );
+}
+
+// Giriş ekranının sol paneli: uygulamanın ne yaptığını küçük bir pano çizimiyle anlatır.
+const SHOWCASE_COLUMNS = [
+  ["Başvuruldu", "tone-applied", ["Marmara Dijital", "Trakya Fintek"]],
+  ["Mülakat", "tone-interview", ["Anadolu Yazılım"]],
+  ["Teklif", "tone-offer", ["Boğaziçi Analitik"]],
+];
+
+function AuthShowcase() {
+  return (
+    <aside className="auth-showcase">
+      <div className="auth-showcase-copy">
+        <h2>Tüm başvuruların tek panoda.</h2>
+        <ul>
+          <li>Başvurularını aşama aşama sürükleyerek takip et.</li>
+          <li>Geciken görevleri ve takip zamanı gelen şirketleri kaçırma.</li>
+          <li>İlan metnini yapıştır, becerilerinle karşılaştır.</li>
+        </ul>
+      </div>
+      <div className="auth-showcase-board" aria-hidden="true">
+        {SHOWCASE_COLUMNS.map(([title, tone, cards]) => (
+          <div key={title} className={`auth-showcase-column ${tone}`}>
+            <span className="auth-showcase-title"><span className="kanban-dot" />{title}</span>
+            {cards.map((card) => <span key={card} className="auth-showcase-card"><b>{card.slice(0, 1)}</b>{card}</span>)}
+          </div>
+        ))}
+      </div>
+    </aside>
   );
 }
 
