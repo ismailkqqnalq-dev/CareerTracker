@@ -12,9 +12,9 @@ services:
         value: production
       - key: PYTHON_DOTENV_DISABLED
         value: "1"
-      # Render Blueprint için kayıtlar varsayılan olarak açıktır; yalnızca kişisel kullanım için "false" yapın.
+      # Yeni kayıtlar kapalı; mevcut hesaplar ve demo hesap çalışır. Açmak için "true" yapın.
       - key: REGISTRATION_ENABLED
-        value: "true"
+        value: "false"
       - key: EMAIL_BACKEND
         value: disabled
       # Render'ın özel ağdaki ters vekil atlamalarını sağdan sola güvenilir olarak doğrulamak için.
