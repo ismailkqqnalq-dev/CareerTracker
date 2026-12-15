@@ -308,3 +308,59 @@ describe("polished opportunity list and form", () => {
     expect(screen.getByLabelText("Konum").closest("details").open).toBe(true);
   });
 });
+
+describe("opportunity board", () => {
+  const boardRecords = [
+    { ...legacyRecord, id: 1, company: "Pano AŞ", status: "Başvuruldu" },
+    { ...legacyRecord, id: 2, company: "Teklif AŞ", status: "Teklif" },
+    legacyRecord,
+  ];
+
+  it("shows opportunities in status columns by default, with legacy statuses in their own column", async () => {
+    render(<CrmWorkspace api={createApi(boardRecords)} token="test-token" view="opportunities" onNavigate={vi.fn()} />);
+
+    const applied = await screen.findByRole("region", { name: "Başvuruldu sütunu" });
+    expect(applied.textContent).toContain("Pano AŞ");
+    expect(screen.getByRole("region", { name: "Teklif sütunu" }).textContent).toContain("Teklif AŞ");
+    expect(screen.getByRole("region", { name: "Diğer sütunu" }).textContent).toContain("Eski Şirket");
+    expect(screen.getByRole("button", { name: "Pano" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("moves a card to another stage when it is dropped on that column", async () => {
+    const api = createApi(boardRecords);
+    render(<CrmWorkspace api={api} token="test-token" view="opportunities" onNavigate={vi.fn()} />);
+
+    const card = (await screen.findByRole("heading", { name: "Pano AŞ" })).closest("article");
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(card, { dataTransfer });
+    const interview = screen.getByRole("region", { name: "Teknik mülakat sütunu" });
+    fireEvent.dragOver(interview, { dataTransfer });
+    fireEvent.drop(interview, { dataTransfer });
+
+    await waitFor(() => expect(api.request).toHaveBeenCalledWith("/opportunities/1", expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ status: "Teknik mülakat" }),
+    })));
+  });
+
+  it("does not save when a card is dropped back on its own column", async () => {
+    const api = createApi(boardRecords);
+    render(<CrmWorkspace api={api} token="test-token" view="opportunities" onNavigate={vi.fn()} />);
+
+    const card = (await screen.findByRole("heading", { name: "Pano AŞ" })).closest("article");
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.drop(screen.getByRole("region", { name: "Başvuruldu sütunu" }), { dataTransfer });
+
+    expect(api.request).not.toHaveBeenCalled();
+  });
+
+  it("switches to the list layout", async () => {
+    render(<CrmWorkspace api={createApi(boardRecords)} token="test-token" view="opportunities" onNavigate={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Liste" }));
+
+    expect(screen.queryByRole("region", { name: "Başvuruldu sütunu" })).toBeNull();
+    expect(screen.getByLabelText("Başvurular").querySelectorAll("article")).toHaveLength(3);
+  });
+});

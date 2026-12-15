@@ -355,9 +355,105 @@ function RecordCard({ view, record, related, onEdit, onDelete, onToggleTask, onS
   );
 }
 
-function StatCard({ label, value, hint, accent = "" }) {
+function KanbanCard({ record, onEdit, onDelete, onStatusChange, statusBusy, onOpen, onDragStart, onDragEnd, dragging }) {
+  const company = record.company || "Şirket belirtilmedi";
+  const meta = [record.type, record.location, record.application_date && displayDate(record.application_date)].filter(Boolean);
+  return (
+    <article
+      className={`kanban-card${dragging ? " is-dragging" : ""}`}
+      draggable
+      onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(record.id)); onDragStart(record.id); }}
+      onDragEnd={onDragEnd}
+    >
+      <div className="crm-record-heading">
+        <h3>{company}</h3>
+        <p>{record.position || "Pozisyon belirtilmedi"}</p>
+      </div>
+      {meta.length > 0 && <p className="kanban-card-meta">{meta.join(" · ")}</p>}
+      {record.next_action && <p className="kanban-card-next">→ {record.next_action}</p>}
+      <div className="kanban-card-foot">
+        {/* Sürükleyemeyenler (klavye, dokunmatik) durumu buradan değiştirir. */}
+        <select
+          className={`crm-status-pill crm-status-select ${statusTone(record.status)}`}
+          aria-label={`${record.company || "Başvuru"} durumu`}
+          value={record.status || ""}
+          disabled={statusBusy}
+          onChange={(event) => onStatusChange(record, event.target.value)}
+        >
+          {!OPPORTUNITY_STATUSES.includes(record.status) && (
+            <option value={record.status || ""} disabled>{record.status ? `${record.status} (eski değer)` : "Durum yok"}</option>
+          )}
+          {OPPORTUNITY_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+        </select>
+        <div className="kanban-card-actions">
+          <button type="button" className="text-button" aria-label={`${record.company || "Başvuru"} ayrıntıları`} onClick={() => onOpen(record)}>Ayrıntılar</button>
+          <button type="button" className="text-button" onClick={() => onEdit(record)}>Düzenle</button>
+          <button type="button" className="text-button kanban-delete" onClick={() => onDelete(record)}>Sil</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function KanbanBoard({ records, onStatusChange, statusBusyId, ...cardProps }) {
+  const [dragId, setDragId] = useState(null);
+  const [overStatus, setOverStatus] = useState(null);
+  const columns = OPPORTUNITY_STATUSES.map((status) => ({ status, label: status, items: records.filter((record) => record.status === status) }));
+  const legacy = records.filter((record) => !OPPORTUNITY_STATUSES.includes(record.status));
+  if (legacy.length) columns.push({ status: null, label: "Diğer", items: legacy });
+
+  function endDrag() {
+    setDragId(null);
+    setOverStatus(null);
+  }
+
+  function drop(status) {
+    const record = records.find((item) => item.id === dragId);
+    endDrag();
+    if (record && record.status !== status) onStatusChange(record, status);
+  }
+
+  return (
+    <div className="kanban-board" aria-label="Başvuru panosu">
+      {columns.map(({ status, label, items }) => (
+        <section
+          key={status ?? "other"}
+          className={`kanban-column ${statusTone(status)}${status && overStatus === status ? " is-over" : ""}`}
+          aria-label={`${label} sütunu`}
+          onDragOver={status ? (event) => { event.preventDefault(); setOverStatus(status); } : undefined}
+          onDragLeave={status ? (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOverStatus(null); } : undefined}
+          onDrop={status ? (event) => { event.preventDefault(); drop(status); } : undefined}
+        >
+          <header className="kanban-column-head">
+            <span className="kanban-dot" aria-hidden="true" />
+            <span className="kanban-column-title">{label}</span>
+            <span className="kanban-count">{items.length}</span>
+          </header>
+          <div className="kanban-cards">
+            {items.map((record) => (
+              <KanbanCard
+                key={record.id}
+                record={record}
+                onStatusChange={onStatusChange}
+                statusBusy={statusBusyId === record.id}
+                dragging={dragId === record.id}
+                onDragStart={setDragId}
+                onDragEnd={endDrag}
+                {...cardProps}
+              />
+            ))}
+            {items.length === 0 && <p className="kanban-empty">{status ? "Kartı buraya sürükle" : ""}</p>}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function StatCard({ label, value, hint, accent = "", icon }) {
   return (
     <article className={`crm-stat-card ${accent}`}>
+      {icon && <span className="crm-stat-icon" aria-hidden="true">{icon}</span>}
       <span>{label}</span>
       <strong>{value}</strong>
       <small>{hint}</small>
@@ -403,8 +499,14 @@ function Overview({ api, token, onNavigate }) {
     return () => { active = false; };
   }, [api, token, reloadKey]);
 
-  const statusEntries = Object.entries(data?.stats?.by_status || {}).sort((left, right) => right[1] - left[1]);
+  // Durumlar süreç sırasıyla (başvuru → teklif → red) gösterilir; listede olmayanlar sona eklenir.
+  const pipelineRank = (status) => {
+    const index = OPPORTUNITY_STATUSES.indexOf(status);
+    return index === -1 ? OPPORTUNITY_STATUSES.length : index;
+  };
+  const statusEntries = Object.entries(data?.stats?.by_status || {}).sort((left, right) => pipelineRank(left[0]) - pipelineRank(right[0]) || right[1] - left[1]);
   const maxStatus = Math.max(1, ...statusEntries.map(([, count]) => count));
+  const statusTotal = statusEntries.reduce((sum, [, count]) => sum + count, 0);
   const todayValue = today();
 
   async function quickUpdate(key, path, body, failureMessage) {
@@ -431,10 +533,10 @@ function Overview({ api, token, onNavigate }) {
       {error && <div className="alert" role="alert"><span>{error}</span><button className="button button-quiet" type="button" onClick={() => setReloadKey((value) => value + 1)}>Yeniden dene</button></div>}
       {loading ? <div className="crm-loading" role="status">Özet yükleniyor…</div> : data && <>
         <div className="crm-stat-grid">
-          <StatCard label="Toplam başvuru" value={data.stats.total_opportunities ?? 0} hint="Kayıtlı fırsatların" accent="purple" />
-          <StatCard label="Görüşme aşaması" value={data.stats.interview_count ?? 0} hint="Ön, teknik ve son görüşmeler" />
-          <StatCard label="Teklif" value={data.stats.offer_count ?? 0} hint="Teklif aldığın fırsatlar" accent="green" />
-          <StatCard label="Kişi" value={data.contacts.totalCount} hint="İletişim kayıtların" />
+          <StatCard label="Toplam başvuru" value={data.stats.total_opportunities ?? 0} hint="Kayıtlı fırsatların" accent="purple" icon="▦" />
+          <StatCard label="Görüşme aşaması" value={data.stats.interview_count ?? 0} hint="Ön, teknik ve son görüşmeler" accent="blue" icon="◷" />
+          <StatCard label="Teklif" value={data.stats.offer_count ?? 0} hint="Teklif aldığın fırsatlar" accent="green" icon="★" />
+          <StatCard label="Kişi" value={data.contacts.totalCount} hint="İletişim kayıtların" accent="amber" icon="↗" />
         </div>
 
         <div className="crm-overview-grid">
@@ -466,9 +568,14 @@ function Overview({ api, token, onNavigate }) {
 
           <section className="crm-overview-card" aria-labelledby="status-breakdown-title">
             <div className="crm-card-heading"><div><h3 id="status-breakdown-title">Başvuru durumları</h3><p>Fırsatların hangi aşamada?</p></div><button className="text-button" type="button" onClick={() => onNavigate("opportunities")}>Tüm başvurular</button></div>
+            {statusEntries.length > 0 && (
+              <div className="crm-pipeline-bar" aria-hidden="true">
+                {statusEntries.map(([status, count]) => <span key={status || "unknown"} className={statusTone(status)} style={{ flexGrow: count }} title={`${status || "Durum belirtilmedi"}: ${count}`} />)}
+              </div>
+            )}
             {statusEntries.length ? <ul className="crm-status-breakdown">{statusEntries.map(([status, count]) => (
-              <li key={status || "unknown"}>
-                <div><span>{status || "Durum belirtilmedi"}</span><strong>{count}</strong></div>
+              <li key={status || "unknown"} className={statusTone(status)}>
+                <div><span><span className="kanban-dot" aria-hidden="true" />{status || "Durum belirtilmedi"}</span><strong>{count}{statusTotal > 0 && <small> · %{Math.round((count / statusTotal) * 100)}</small>}</strong></div>
                 <span className="crm-status-track" aria-hidden="true"><span style={{ width: `${(count / maxStatus) * 100}%` }} /></span>
               </li>
             ))}</ul> : <p className="crm-empty-inline">Henüz başvuru kaydı yok.</p>}
@@ -522,6 +629,9 @@ function ResourceWorkspace({ api, token, view }) {
   const serverSearch = view === "opportunities";
   const [appliedQuery, setAppliedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  // Başvurular varsayılan olarak durum sütunlarından oluşan panoda gösterilir.
+  const [layout, setLayout] = useState("board");
+  const showBoard = view === "opportunities" && layout === "board";
   const latestRequest = useRef(0);
 
   // Bileşen görünümler arasında korunur (sayfa konumları için); açık detay ise kapanır.
@@ -673,8 +783,14 @@ function ResourceWorkspace({ api, token, view }) {
 
   return (
     <section className="crm-resource" aria-labelledby="crm-resource-title">
-      <div className="crm-resource-heading crm-actions-only">
+      <div className={`crm-resource-heading crm-actions-only${view === "opportunities" ? " has-layout-toggle" : ""}`}>
         <h2 id="crm-resource-title" className="visually-hidden">{config.title} listesi</h2>
+        {view === "opportunities" && (
+          <div className="layout-toggle" role="group" aria-label="Görünüm">
+            <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}><span aria-hidden="true">▦</span> Pano</button>
+            <button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}><span aria-hidden="true">☰</span> Liste</button>
+          </div>
+        )}
         <button className="button button-primary" type="button" onClick={() => setEditor({ mode: "create" })}>+ Yeni {config.singular}</button>
       </div>
 
@@ -715,7 +831,16 @@ function ResourceWorkspace({ api, token, view }) {
         <button className="button button-quiet" type="button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>Yenile</button>
       </div>
 
-      {loading ? <div className="crm-loading" role="status">{config.title} yükleniyor…</div> : filteredRecords.length ? (
+      {loading ? <div className="crm-loading" role="status">{config.title} yükleniyor…</div> : filteredRecords.length ? showBoard ? (
+        <KanbanBoard
+          records={filteredRecords}
+          statusBusyId={statusBusyId}
+          onStatusChange={changeStatus}
+          onEdit={(item) => setEditor({ mode: "edit", record: item })}
+          onDelete={remove}
+          onOpen={(item) => setDetailId(item.id)}
+        />
+      ) : (
         <>
           <div className="crm-record-list" aria-label={config.title}>
             {filteredRecords.map((record) => (

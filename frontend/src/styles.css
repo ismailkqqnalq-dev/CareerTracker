@@ -147,3 +147,87 @@
 .privacy-page h1{font:800 28px/1.25 Manrope,sans-serif;margin:22px 0 12px}
 .privacy-page h2{font:700 18px/1.3 Manrope,sans-serif;margin:28px 0 8px}
 .privacy-page li{margin-bottom:8px}
+
+/* ===== Yenileme: pano odaklı görünüm ===== */
+:root{--ink:#171a2b;--muted:#6f7891;--line:#e6e8f0;--purple:#5b50f0;--purple-dark:#4a3fe0;--surface:#fff;background:#f4f5fa;color:var(--ink)}
+.tone-applied{--tone:#5b50f0;--tone-soft:#eeedff}
+.tone-interview{--tone:#1f7ae0;--tone-soft:#e7f1ff}
+.tone-offer{--tone:#16a065;--tone-soft:#e3f6ec}
+.tone-closed{--tone:#8a90a2;--tone-soft:#f1f2f5}
+.tone-other{--tone:#d98a12;--tone-soft:#fff4e0}
+.kanban-dot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--tone,var(--purple));margin-right:7px;vertical-align:1px}
+
+/* Üst çubuk ve menü */
+.topbar{position:sticky;top:0;z-index:30;background:#ffffffd9;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px)}
+.brand-mark{background:linear-gradient(135deg,#6d5cff,#2f9bff);color:#fff;box-shadow:0 4px 12px #5b50f040}
+.app-section-nav button[aria-current=page]{background:linear-gradient(90deg,#efedff,#f6f5ff);color:var(--purple)}
+.app-section-nav button[aria-current=page] .nav-icon{background:var(--purple);color:#fff}
+.button-primary{background:linear-gradient(135deg,#6656ff,#4b3fe6);box-shadow:0 6px 16px #5b50f038}
+.button-primary:not(:disabled):hover{background:linear-gradient(135deg,#5a49ff,#4034d6)}
+.page-heading h1{font-size:30px;letter-spacing:-1.2px}
+
+/* Genel bakış */
+.crm-stat-card{position:relative;overflow:hidden;padding:18px 18px 16px;border-radius:16px;transition:transform .15s,box-shadow .15s}
+.crm-stat-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px #25314b12}
+.crm-stat-card::after{content:"";position:absolute;inset:auto -30px -30px auto;width:110px;height:110px;border-radius:50%;background:var(--accent-soft,#f1f0ff);opacity:.7;pointer-events:none}
+.crm-stat-card.purple{--accent:#5b50f0;--accent-soft:#eeedff}.crm-stat-card.blue{--accent:#1f7ae0;--accent-soft:#e7f1ff}.crm-stat-card.green{--accent:#16a065;--accent-soft:#e3f6ec}.crm-stat-card.amber{--accent:#d98a12;--accent-soft:#fff4e0}
+.crm-stat-card>.crm-stat-icon{position:relative;z-index:1;display:grid;place-items:center;width:34px;height:34px;margin-bottom:12px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-size:16px}
+.crm-stat-card strong,.crm-stat-card.purple strong,.crm-stat-card.green strong{position:relative;z-index:1;color:var(--accent,var(--ink));font-size:30px}
+.crm-stat-card>span,.crm-stat-card small{position:relative;z-index:1}
+.crm-overview-card{border-radius:16px}
+.crm-pipeline-bar{display:flex;gap:3px;height:12px;margin:0 0 16px;border-radius:99px;overflow:hidden}
+.crm-pipeline-bar span{min-width:6px;background:var(--tone)}
+.crm-status-breakdown li .crm-status-track{background:var(--tone-soft,#f0efff)}
+.crm-status-breakdown li .crm-status-track span{background:var(--tone,var(--purple))}
+.crm-status-breakdown li strong small{color:var(--muted);font-weight:500}
+.crm-recent-mark,.crm-record-mark{background:linear-gradient(135deg,#efedff,#e5f0ff);color:var(--purple)}
+
+/* Görünüm seçici */
+.crm-resource-heading.has-layout-toggle{justify-content:space-between}
+.layout-toggle{display:inline-flex;gap:2px;padding:3px;background:#fff;border:1px solid var(--line);border-radius:11px}
+.layout-toggle button{border:0;background:transparent;color:var(--muted);padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700}
+.layout-toggle button[aria-pressed=true]{background:var(--ink);color:#fff}
+.layout-toggle button:not([aria-pressed=true]):hover{background:#f4f5fa;color:var(--ink)}
+
+/* Kanban panosu */
+.kanban-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(160px,1fr);gap:10px;overflow-x:auto;padding:2px 2px 14px;scroll-snap-type:x proximity}
+.kanban-column{display:flex;flex-direction:column;min-width:0;min-height:340px;padding:8px;background:#eef0f6;border:1px solid transparent;border-top:3px solid var(--tone);border-radius:16px;scroll-snap-align:start;transition:background .15s,border-color .15s}
+.kanban-column.is-over{background:var(--tone-soft);border-color:var(--tone);border-style:dashed}
+.kanban-column-head{display:flex;align-items:center;padding:6px 6px 12px;font-size:13px;font-weight:800;color:var(--ink)}
+.kanban-column-title{flex:1}
+.kanban-count{min-width:24px;padding:2px 8px;border-radius:99px;background:#fff;color:var(--tone);font-size:12px;font-weight:800;text-align:center}
+.kanban-cards{display:grid;align-content:start;gap:9px;flex:1;min-width:0}
+.kanban-card{display:grid;gap:9px;min-width:0;padding:11px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 6px #25314b0a;cursor:grab;transition:transform .15s,box-shadow .15s,opacity .15s}
+.kanban-card>*{min-width:0}
+.kanban-card:hover{transform:translateY(-2px);box-shadow:0 10px 22px #25314b14}
+.kanban-card:active{cursor:grabbing}
+.kanban-card.is-dragging{opacity:.45;transform:rotate(1.5deg)}
+.kanban-card h3{margin:0;font:700 14px/1.3 Manrope,sans-serif;overflow-wrap:anywhere}
+.kanban-card .crm-record-heading p{margin:2px 0 0;color:var(--muted);font-size:12.5px;font-weight:500}
+.kanban-card-meta{margin:0;color:#8a92a3;font-size:12px}
+.kanban-card-next{margin:0;padding:6px 8px;border-radius:8px;background:#f6f7fb;color:#4f5870;font-size:12px}
+.kanban-card-foot{display:grid;gap:6px;padding-top:9px;border-top:1px solid #f0f1f5}
+.kanban-card-foot .crm-status-pill{width:100%;min-width:0;max-width:100%;font-size:11px;padding:5px 8px;text-overflow:ellipsis}
+.kanban-card-actions{display:flex;justify-content:space-between}
+.kanban-card-actions .text-button{padding:3px 2px;font-size:11px;color:var(--muted);border-radius:6px}
+.kanban-card-actions .text-button:hover{background:#f4f5fa;color:var(--purple)}
+.kanban-card-actions .kanban-delete:hover{background:#fff1f0;color:#b14a4a}
+.kanban-empty{display:grid;place-items:center;min-height:80px;margin:0;border:1.5px dashed #d6d9e4;border-radius:12px;color:#a0a6b5;font-size:12px}
+.kanban-empty:empty{display:none}
+
+/* Giriş ekranı */
+.auth-layout.auth-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(360px,480px);place-items:stretch;gap:0;padding:0;background:#f4f5fa}
+.auth-split .auth-card{align-self:center;justify-self:center;margin:32px;box-shadow:0 24px 70px #29345418}
+.auth-showcase{display:flex;flex-direction:column;justify-content:center;gap:40px;padding:56px clamp(32px,6vw,88px);color:#fff;background:radial-gradient(ellipse at 15% 0%,#7b6cff 0,transparent 55%),radial-gradient(ellipse at 100% 100%,#2f9bff 0,transparent 50%),#1b1640;overflow:hidden}
+.auth-showcase h2{margin:0 0 18px;font:800 clamp(28px,3.2vw,40px)/1.15 Manrope,sans-serif;letter-spacing:-1.4px}
+.auth-showcase ul{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.auth-showcase li{position:relative;padding-left:26px;color:#dcdaf7;font-size:15px;line-height:1.5}
+.auth-showcase li::before{content:"✓";position:absolute;left:0;top:1px;display:grid;place-items:center;width:18px;height:18px;border-radius:6px;background:#ffffff26;color:#fff;font-size:11px;font-weight:800}
+.auth-showcase-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:560px;transform:perspective(900px) rotateX(8deg) rotateZ(-2deg);transform-origin:left top}
+.auth-showcase-column{display:grid;align-content:start;gap:8px;padding:10px;border-radius:14px;background:#ffffff14;border:1px solid #ffffff1f;border-top:3px solid var(--tone)}
+.auth-showcase-title{display:flex;align-items:center;padding:2px 2px 4px;color:#fff;font-size:12px;font-weight:800}
+.auth-showcase-card{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:#fff;color:#171a2b;font-size:12px;font-weight:700;box-shadow:0 6px 18px #0000002e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auth-showcase-card b{display:grid;place-items:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;background:var(--tone-soft);color:var(--tone);font-size:11px}
+@media(max-width:900px){.auth-layout.auth-split{grid-template-columns:1fr}.auth-showcase{padding:36px 24px 30px;gap:24px}.auth-showcase-board{display:none}.auth-split .auth-card{margin:-18px 16px 32px;width:auto;max-width:460px;justify-self:stretch;place-self:center stretch}}
+@media(max-width:760px){.crm-resource-heading.has-layout-toggle{flex-direction:row;align-items:center}.crm-resource-heading.has-layout-toggle>.button{width:auto}.kanban-board{grid-auto-columns:minmax(78vw,1fr)}}
+@media(min-width:761px){.app-section-nav{top:96px}}
