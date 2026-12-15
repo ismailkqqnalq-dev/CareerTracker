@@ -9,6 +9,7 @@
 - **Canlı adres:** https://BURAYA-CANLI-ADRES
 - **Demo girişi:** `demo@careertracker.app` / `DEMO-ŞİFRESİ`
 - Ücretsiz sunucu boşta uyur; ilk açılış 30–50 saniye sürebilir.
+- Yeni kayıtlar kapalıdır; uygulamayı demo hesabıyla deneyebilirsiniz.
 - Demo verileri zaman zaman sıfırlanabilir. Demo hesabında şifre değiştirme, hesap silme ve şifre sıfırlama kapalıdır.
 
 ## Mimari
