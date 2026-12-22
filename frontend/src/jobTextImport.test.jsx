@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "../../extension/transfer.js";
 import App from "./App.jsx";
-import { clearJobTextFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
+import { clearJobTextFromUrl, readJobLinkFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
 
 const transfer = globalThis.CareerTrackerTransfer;
 const SAMPLE = "Yazılım Geliştirici: ç ğ ı İ ö ş ü\nSatır 2 %100 & #etiket + 😀";
@@ -42,6 +42,69 @@ describe("ilan metni adresten okuma", () => {
     window.history.replaceState(null, "", "/" + hash);
     clearJobTextFromUrl();
     expect(window.location.hash).toBe(hash);
+  });
+});
+
+describe("ilan adresi adresten okuma", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+  const enc = encodeURIComponent;
+  const setHash = (hash) => window.history.replaceState(null, "", "/" + hash);
+
+  it("adresi okur; metin adresten etkilenmez", () => {
+    openWithText(SAMPLE);
+    window.history.replaceState(null, "", "/" + window.location.hash + "&ilan-adresi=" + enc("https://ornek.com/ilan?id=5&x=1"));
+    expect(readJobLinkFromUrl()).toBe("https://ornek.com/ilan?id=5&x=1");
+    expect(readJobTextFromUrl()).toBe(SAMPLE);
+  });
+
+  it("eski biçimde adres boştur, metin aynen okunur", () => {
+    openWithText(SAMPLE);
+    expect(readJobLinkFromUrl()).toBe("");
+    expect(readJobTextFromUrl()).toBe(SAMPLE);
+  });
+
+  it("metnin içindeki &ilan-adresi= kodlu olduğu için karışmaz", () => {
+    const text = "a &ilan-adresi=https://kotu.example/ b";
+    const url = transfer.buildUrl("http://localhost", text, "https://ornek.com/x");
+    setHash(new URL(url).hash);
+    expect(readJobTextFromUrl()).toBe(text);
+    expect(readJobLinkFromUrl()).toBe("https://ornek.com/x");
+    openWithText(text);
+    expect(readJobLinkFromUrl()).toBe("");
+  });
+
+  it("güvenli olmayan veya bozuk adresi reddeder", () => {
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "ftp://a.com/", "//a.com", "not a url", ""]) {
+      setHash("#ilan-metni=abc&ilan-adresi=" + enc(bad));
+      expect(readJobLinkFromUrl()).toBe("");
+    }
+    setHash("#ilan-metni=abc&ilan-adresi=%E0%A4%A");
+    expect(readJobLinkFromUrl()).toBe("");
+    expect(readJobTextFromUrl()).toBe("abc");
+  });
+
+  it("2000 karakterden uzun adresi reddeder, sınırdakini kabul eder", () => {
+    const ok = "https://a.com/" + "x".repeat(2000 - "https://a.com/".length);
+    setHash("#ilan-metni=abc&ilan-adresi=" + enc(ok));
+    expect(readJobLinkFromUrl()).toBe(ok);
+    setHash("#ilan-metni=abc&ilan-adresi=" + enc(ok + "x"));
+    expect(readJobLinkFromUrl()).toBe("");
+  });
+
+  it("hash silinmeden önce okunur, silinince boş döner", () => {
+    setHash("#ilan-metni=abc&ilan-adresi=" + enc("https://a.com/p"));
+    expect(readJobLinkFromUrl()).toBe("https://a.com/p");
+    clearJobTextFromUrl();
+    expect(window.location.hash).toBe("");
+    expect(readJobLinkFromUrl()).toBe("");
+  });
+
+  it("eklenti adresi temizler: # ve kullanıcı bilgisi atılır, http/https dışı eklenmez", () => {
+    const withLink = transfer.buildUrl("http://localhost", "x", "https://u:p@a.com/ilan?id=1#bolum");
+    expect(withLink).toBe("http://localhost/#ilan-metni=x&ilan-adresi=" + enc("https://a.com/ilan?id=1"));
+    expect(transfer.buildUrl("http://localhost", "x", "chrome://extensions")).toBe("http://localhost/#ilan-metni=x");
+    expect(transfer.buildUrl("http://localhost", "x", undefined)).toBe("http://localhost/#ilan-metni=x");
+    expect(transfer.buildUrl("http://localhost", "x", "https://a.com/" + "y".repeat(2000))).toBe("http://localhost/#ilan-metni=x");
   });
 });
 

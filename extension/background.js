@@ -50,7 +50,7 @@ async function openImport(message, sender) {
   if (CareerTrackerTransfer.findProblem(message.text)) return { ok: false };
   try {
     await chrome.tabs.create({
-      url: CareerTrackerTransfer.buildUrl(APP_URL, message.text),
+      url: CareerTrackerTransfer.buildUrl(APP_URL, message.text, sender.tab.url),
       index: sender.tab.index + 1,
       windowId: sender.tab.windowId,
       openerTabId: sender.tab.id,
