@@ -3,7 +3,10 @@ export const DEFAULT_WEIGHTS = { salary: 3, skillMatch: 3, location: 3, learning
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 
+export const MAX_SELECTED = 10;
+
 // Ekranda görünen tamsayı değerler üzerinden hesaplanır; böylece puan elle yeniden bulunabilir.
+// Önemi 0'dan büyük bir ölçütün bilgisi eksikse kayıt "tam" sayılmaz; sıra numarası yalnızca tam olanlara verilir.
 export function rankOpportunities(items, weights) {
   const salaries = items.map((item) => item.salary).filter((value) => isNumber(value) && value > 0);
   const maxSalary = salaries.length ? Math.max(...salaries) : 0;
@@ -16,18 +19,20 @@ export function rankOpportunities(items, weights) {
       learning: isNumber(item.learning) ? Math.round((item.learning / 5) * 100) : null,
     };
     const used = CRITERIA.filter((key) => values[key] !== null && weights[key] > 0);
+    const missing = CRITERIA.filter((key) => values[key] === null && weights[key] > 0);
     const totalWeight = used.reduce((sum, key) => sum + weights[key], 0);
     const score = used.length
       ? Math.round(used.reduce((sum, key) => sum + weights[key] * values[key], 0) / totalWeight)
       : null;
-    return { id: item.id, ...values, usedCriteria: used.length, score, rank: null };
+    return { id: item.id, ...values, usedCriteria: used.length, score, missing, complete: missing.length === 0, rank: null };
   });
 
-  const scored = entries.filter((entry) => entry.score !== null);
-  for (const entry of scored) entry.rank = 1 + scored.filter((other) => other.score > entry.score).length;
+  const complete = entries.filter((entry) => entry.complete && entry.score !== null);
+  for (const entry of complete) entry.rank = 1 + complete.filter((other) => other.score > entry.score).length;
+  const incomplete = entries.filter((entry) => !complete.includes(entry));
   return [
-    ...scored.sort((a, b) => b.score - a.score),
-    ...entries.filter((entry) => entry.score === null),
+    ...complete.sort((a, b) => b.score - a.score),
+    ...incomplete.sort((a, b) => (b.score ?? -1) - (a.score ?? -1)),
   ];
 }
 
@@ -42,6 +47,10 @@ export function loadRankingPrefs(email) {
     if (!stored || typeof stored !== "object") return prefs;
     for (const key of CRITERIA) {
       if (validInt(stored.weights?.[key], 0, 5)) prefs.weights[key] = stored.weights[key];
+    }
+    if (Array.isArray(stored.selected)) {
+      const ids = stored.selected.filter((id) => Number.isInteger(id) && id > 0);
+      prefs.selected = [...new Set(ids)].slice(0, MAX_SELECTED);
     }
     if (stored.ratings && typeof stored.ratings === "object") {
       for (const [id, rating] of Object.entries(stored.ratings)) {

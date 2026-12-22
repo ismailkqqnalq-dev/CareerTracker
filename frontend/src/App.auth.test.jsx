@@ -86,7 +86,7 @@ describe("authenticated API requests", () => {
       throw new Error(`Unexpected request: ${url}`);
     }));
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Beceri önerileri" }));
+    fireEvent.click(screen.getByRole("button", { name: "İlan analizi" }));
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("İstek tamamlanamadı"));
     expect(screen.queryByText("private backend detail")).toBeNull();
