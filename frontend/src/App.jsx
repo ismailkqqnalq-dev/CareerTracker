@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SESSION_HEADERS, createApiClient } from "./api.js";
 import ProfileMatchPanel from "./ProfileMatchPanel.jsx";
 import ApplicationAnalyticsPanel from "./ApplicationAnalyticsPanel.jsx";
-import JobAnalysisResults from "./JobAnalysisResults.jsx";
+import JobAnalysisResults, { SKILL_CATEGORIES } from "./JobAnalysisResults.jsx";
 import SaveAnalysisAsOpportunity from "./SaveAnalysisAsOpportunity.jsx";
 import CrmWorkspace, { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./CrmWorkspace.jsx";
 import AccountPanel from "./AccountPanel.jsx";
 import AssistantPanel from "./AssistantPanel.jsx";
+import CvComparison from "./CvComparison.jsx";
+import { clearSavedCv } from "./cvComparison.js";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
+import NewPersonalSkill from "./NewPersonalSkill.jsx";
+import RankingPanel from "./RankingPanel.jsx";
+import { clearJobTextFromUrl, readJobLinkFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
 import { ForgotPasswordForm, ResetPasswordForm, clearResetTokenFromUrl, readResetTokenFromUrl } from "./PasswordReset.jsx";
 import { PrivacyLink } from "./PrivacyNotice.jsx";
 
@@ -35,6 +40,8 @@ function setSessionHint(active) {
   }
 }
 const OCR_IMAGE_TYPES = new Set(["image/png", "image/jpeg"]);
+// Bunun altındaki benzerlikler çoğunlukla rastlantısal (ör. Figma ile FPGA %67).
+const MIN_CANDIDATE_SCORE = 0.7;
 
 // [görünüm, başlık, simge, mobil alt çubukta mı]
 const NAV_GROUPS = [
@@ -47,9 +54,10 @@ const NAV_GROUPS = [
     ["assistant", "Asistan", "❝", true],
   ] },
   { label: "BECERİ VE ANALİZ", items: [
-    ["suggestions", "Beceri önerileri", "✧", false],
+    ["suggestions", "İlan analizi", "✧", false],
     ["profile", "Profil ve eşleşme", "◎", false],
-    ["analytics", "Başvuru analizi", "▤", false],
+    ["analytics", "Başvuru istatistikleri", "▤", false],
+    ["ranking", "Başvuru sıralama", "⇅", false],
   ] },
   { label: "HESAP", items: [["account", "Hesap ayarları", "⚙", false]] },
 ];
@@ -95,9 +103,9 @@ function errorMessage(error, context = "İstek") {
   return `${context} tamamlanamadı. Lütfen tekrar dene.`;
 }
 
-function AuthScreen({ onAuthenticated, resetToken = null, onResetHandled }) {
+function AuthScreen({ onAuthenticated, resetToken = null, onResetHandled, initialNotice = "" }) {
   const [mode, setMode] = useState(resetToken ? "reset" : "login");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -246,18 +254,26 @@ function App() {
   const [notice, setNotice] = useState("");
   const [newSkill, setNewSkill] = useState("");
   const [submittingSuggestion, setSubmittingSuggestion] = useState(false);
-  const [jobText, setJobText] = useState("");
+  const [importedText] = useState(readJobTextFromUrl);
+  const [importedLink] = useState(readJobLinkFromUrl);
+  const [jobText, setJobText] = useState(importedText ?? "");
   const [jobAnalysis, setJobAnalysis] = useState(null);
+  const [cvDraft, setCvDraft] = useState("");
   const [analyzingJob, setAnalyzingJob] = useState(false);
+  const analysisRef = useRef(null);
+  const noticeRef = useRef(null);
+  const suggestionsRef = useRef(null);
   const [jobImage, setJobImage] = useState(null);
   const [ocrResult, setOcrResult] = useState(null);
   const [extractingText, setExtractingText] = useState(false);
-  const [activeView, setActiveView] = useState("overview");
+  const [activeView, setActiveView] = useState(importedText ? "suggestions" : "overview");
   const [menuOpen, setMenuOpen] = useState(false);
   const [resetToken, setResetToken] = useState(readResetTokenFromUrl);
 
   useEffect(() => {
     clearResetTokenFromUrl();
+    // Eklentiden gelen metin bellekte; adres, StrictMode çift çalışmasına takılmamak için burada silinir.
+    clearJobTextFromUrl();
   }, []);
 
   const logout = useCallback(() => {
@@ -267,6 +283,8 @@ function App() {
     setToken(null);
     setUser(null);
     setSuggestions([]);
+    setJobAnalysis(null);
+    setCvDraft("");
     setJobImage(null);
     setOcrResult(null);
   }, []);
@@ -290,8 +308,19 @@ function App() {
   const signOut = useCallback(async () => {
     // Sunucudaki yenileme token'ı iptal edilir; ağ hatası çıkışı engellemez.
     await api.request("/auth/logout", { method: "POST", headers: SESSION_HEADERS }).catch(() => {});
+    clearSavedCv();
+    setJobText("");
     logout();
   }, [api, logout]);
+
+  // Bir sekmede çıkış yapılınca açık kalan diğer sekmeler de oturumu kapatır.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === SESSION_HINT_KEY && event.newValue === null) logout();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [logout]);
 
   useEffect(() => {
     if (!restoring) return;
@@ -318,7 +347,7 @@ function App() {
       setSkills(catalog);
       const ranked = await Promise.all(pending.map(async (suggestion) => {
         const options = await api.request(`/skills/suggestions/${suggestion.id}/candidates?limit=5`, { token: authToken });
-        return [suggestion.id, options];
+        return [suggestion.id, options.filter((option) => option.score >= MIN_CANDIDATE_SCORE)];
       }));
       setCandidates(Object.fromEntries(ranked));
       setSelected((current) => {
@@ -436,6 +465,7 @@ function App() {
         setNewSkill("");
         setNotice(`“${result.raw_name}” bekleyen önerilere eklendi.`);
         await load(token);
+        requestAnimationFrame(() => suggestionsRef.current?.scrollIntoView?.({ block: "start" }));
       } else if (result.status === "accepted" && result.resolved_skill_id == null) {
         setNewSkill("");
         setNotice("Bu öneri daha önce kabul edilmiş, ancak hedef beceri artık mevcut değil. Yeni bir eşleştirme gerekiyor.");
@@ -486,7 +516,10 @@ function App() {
         token,
         body: JSON.stringify({ text: jobText }),
       });
-      setJobAnalysis(result);
+      // Eklentinin getirdiği adres yalnızca o ilana aittir; metin değiştiyse kullanılmaz.
+      setJobAnalysis({ ...result, sourceUrl: jobText === importedText ? importedLink : "" });
+      // Klavye ve ekran okuyucu kullanan sonucu aramak zorunda kalmasın.
+      requestAnimationFrame(() => analysisRef.current?.focus());
     } catch (analysisError) {
       if (analysisError.status !== 401) setError(errorMessage(analysisError, "İlan metni analizi"));
     } finally {
@@ -547,10 +580,11 @@ function App() {
   if (!token && restoring) {
     return <main className="auth-layout"><p className="muted" role="status">Oturumun açılıyor…</p></main>;
   }
-  if (!token) return <AuthScreen onAuthenticated={applyToken} />;
+  if (!token) return <AuthScreen onAuthenticated={applyToken} initialNotice={importedText && jobText === importedText ? "İlan metnin hazır. Giriş yapınca analiz kutusunda göreceksin." : ""} />;
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-view">Ana içeriğe geç</a>
       <header className="topbar">
         <Brand />
         <div className="account"><span className="account-email">{user?.email || ""}</span><button className="button button-quiet" onClick={signOut}>Çıkış yap</button></div>
@@ -572,12 +606,12 @@ function App() {
             <button type="button" className="nav-more" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><span className="nav-icon" aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>{menuOpen ? "Kapat" : "Menü"}</button>
           </nav>
 
-          <div className="app-main-view">
+          <div className="app-main-view" id="main-view" tabIndex={-1}>
         <div className="page-heading">
           <div>
             <p className="eyebrow">{VIEW_TITLES[activeView] || activeView === "assistant" ? "KİŞİSEL ÇALIŞMA ALANIN" : activeView === "account" ? "HESAP" : "BECERİ VE İLAN MERKEZİ"}</p>
-            <h1>{VIEW_TITLES[activeView] || (activeView === "suggestions" ? "Beceri önerileri" : activeView === "profile" ? "Profil ve fırsat eşleşmesi" : activeView === "account" ? "Hesap ayarları" : activeView === "assistant" ? "Asistan" : "Başvuru analizi")}</h1>
-            <p className="muted heading-copy">{VIEW_TITLES[activeView] ? VIEW_DESCRIPTIONS[activeView] : activeView === "suggestions" ? "Sistemin tanımadığı becerileri eşleştir, ilan metnini incele ve beceri analizini kullan." : activeView === "profile" ? "Profil becerilerini yönet ve kendi fırsatlarınla karşılaştır." : activeView === "account" ? "Şifreni değiştir, verilerini indir, e-posta yönlendirmeyi kur veya hesabını sil." : activeView === "assistant" ? "Başvuruların, görevlerin ve becerilerin hakkında soru sor." : "Başvurularının aylara göre dağılımını incele."}</p>
+            <h1>{VIEW_TITLES[activeView] || (activeView === "suggestions" ? "İlan analizi" : activeView === "profile" ? "Profil ve fırsat eşleşmesi" : activeView === "account" ? "Hesap ayarları" : activeView === "assistant" ? "Asistan" : activeView === "ranking" ? "Başvuru sıralama" : "Başvuru istatistikleri")}</h1>
+            <p className="muted heading-copy">{VIEW_TITLES[activeView] ? VIEW_DESCRIPTIONS[activeView] : activeView === "suggestions" ? "İlan metnini yapıştır; istenen becerileri profilinle ve CV'nle karşılaştır." : activeView === "profile" ? "Profil becerilerini yönet ve kendi fırsatlarınla karşılaştır." : activeView === "account" ? "Şifreni değiştir, verilerini indir, e-posta yönlendirmeyi kur veya hesabını sil." : activeView === "assistant" ? "Başvuruların, görevlerin ve becerilerin hakkında soru sor." : activeView === "ranking" ? "Başvurularını senin için önemli olan ölçütlere göre karşılaştır." : "Başvurularının aylara göre dağılımını incele."}</p>
           </div>
           {activeView === "suggestions" && <div className="count-card"><span className="count-number">{pendingCount}</span><span>bekleyen öneri</span></div>}
         </div>
@@ -588,18 +622,20 @@ function App() {
           <AssistantPanel api={api} token={token} />
         ) : activeView === "account" ? (
           <>
-            <AccountPanel api={api} token={token} email={user?.email} onAccountDeleted={() => { setActiveView("overview"); logout(); }} />
+            <AccountPanel api={api} token={token} email={user?.email} onAccountDeleted={() => { setActiveView("overview"); clearSavedCv(); logout(); }} />
             <div className="account-panel"><EmailForwardingPanel api={api} token={token} /></div>
           </>
         ) : activeView === "analytics" ? (
           <ApplicationAnalyticsPanel api={api} token={token} />
+        ) : activeView === "ranking" ? (
+          <RankingPanel api={api} token={token} email={user?.email} />
         ) : activeView === "profile" ? (
           <ProfileMatchPanel api={api} token={token} skills={skills} />
         ) : (
           <>
-        <section className="ocr-card" aria-labelledby="ocr-title">
+        <details className="ocr-card fold">
+          <summary><h2 id="ocr-title">İlan görselinden metin çıkar</h2></summary>
           <div className="ocr-heading">
-            <h2 id="ocr-title">İlan görselinden metin çıkar</h2>
             <p className="muted">PNG veya JPEG, en fazla 10 MiB. Görsel ve OCR sonucu sunucuda saklanmaz.</p>
           </div>
           <form className="ocr-form" onSubmit={extractImageText}>
@@ -635,12 +671,12 @@ function App() {
               </div>
             </div>
           )}
-        </section>
+        </details>
 
         <section className="analysis-card" aria-labelledby="job-analysis-title">
           <div className="analysis-heading">
             <h2 id="job-analysis-title">İlan metnini analiz et</h2>
-            <p className="muted">İlan metnini yapıştır. Yalnızca katalogda tanınan beceriler bulunur; katalog dışındaki beceriler görünmeyebilir. OCR metnini analiz etmeden önce kontrol et.</p>
+            <p className="muted">İlan metnini yapıştır. Yalnızca sistemin tanıdığı beceriler bulunur; tanımadıklarını aşağıdan ekleyebilirsin. Görselden gelen metni analiz etmeden önce kontrol et.</p>
             <p className="analysis-privacy">Metin saklanmaz. Eşleştirme kural tabanlıdır; yapay zekâ veya doğruluk olasılığı değildir.</p>
           </div>
           <form className="analysis-form" onSubmit={analyzeJobText}>
@@ -657,14 +693,15 @@ function App() {
               {analyzingJob ? "Analiz ediliyor…" : "Metni analiz et"}
             </button>
           </form>
-          {jobAnalysis && <JobAnalysisResults result={jobAnalysis} onSuggestTerm={suggestAnalysisTerm} />}
+          {jobAnalysis && <div ref={analysisRef} tabIndex={-1} role="group" aria-label="Analiz sonucu"><JobAnalysisResults result={jobAnalysis} onSuggestTerm={suggestAnalysisTerm} /></div>}
           {jobAnalysis && <SaveAnalysisAsOpportunity result={jobAnalysis} api={api} token={token} onNavigate={setActiveView} />}
+          <CvComparison jobAnalysis={jobAnalysis} api={api} token={token} email={user?.email} draft={cvDraft} onDraftChange={setCvDraft} />
         </section>
 
         <section className="suggestion-input-card" aria-labelledby="suggestion-input-title">
           <div>
             <h2 id="suggestion-input-title">Listede olmayan bir beceri mi var?</h2>
-            <p className="muted">Beceri adını gönder; kişisel eşleştirme için önerilerine eklensin.</p>
+            <p className="muted">Beceri adını yaz; aşağıda çıkan karttan yeni beceri olarak ekle ya da var olan bir beceriyle eşleştir.</p>
           </div>
           <form className="suggestion-input-form" onSubmit={submitSuggestion}>
             <label htmlFor="new-skill">Beceri adı</label>
@@ -677,7 +714,7 @@ function App() {
           </form>
         </section>
 
-        {notice && <div className="notice" role="status">{notice}</div>}
+        {notice && <div ref={noticeRef} tabIndex={-1} className="notice" role="status">{notice}</div>}
         {error && <div className="alert" role="alert"><span>{error}</span><button className="text-button" onClick={() => setError("")}>Kapat</button></div>}
 
         {loading ? (
@@ -685,43 +722,44 @@ function App() {
         ) : pendingCount === 0 ? (
           <section className="empty-state"><div className="empty-icon">✓</div><h2>Hepsi güncel</h2><p>Şu anda eşleştirilmeyi bekleyen beceri önerin yok.</p></section>
         ) : (
-          <section className="suggestion-list" aria-label="Bekleyen beceri önerileri">
+          <section ref={suggestionsRef} className="suggestion-list" aria-label="Bekleyen beceri önerileri">
             {suggestions.map((suggestion) => {
               const options = filteredSkills[suggestion.id] || [];
               const selectedSkill = skills.find((skill) => skill.id === Number(selected[suggestion.id]));
               return (
                 <article className="suggestion-card" key={suggestion.id}>
                   <div className="suggestion-topline">
-                    <div><span className="status-pill"><span /> İnceleme bekliyor</span><h2>{suggestion.raw_name}</h2><p className="normalized">Normalize edilmiş ad: <code>{suggestion.normalized_name}</code></p></div>
+                    <div><span className="status-pill"><span /> İnceleme bekliyor</span><h2>{suggestion.raw_name}</h2></div>
                     <time dateTime={suggestion.created_at}>{new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium" }).format(new Date(suggestion.created_at))}</time>
                   </div>
 
                   <div className="mapping-area">
-                    <div className="mapping-heading"><div><h3>Hangi beceriyle eşleşiyor?</h3><p className="muted">Önerilenlerden seç veya katalogda ara. Eşleştirme yalnızca senin hesabın için geçerlidir.</p></div></div>
+                    <div className="mapping-heading"><div><h3>Bu beceri listede başka bir adla var mı?</h3><p className="muted">Varsa eşleştir (ör. Postgres → PostgreSQL). Yoksa “Yeni beceri olarak ekle”yi seç.</p></div></div>
                     {(candidates[suggestion.id] || []).length > 0 && !search[suggestion.id] && <p className="recommendation-label">Yakın eşleşmeler</p>}
                     <div className="candidate-list">
                       {options.slice(0, 5).map((skill) => {
                         const ranked = (candidates[suggestion.id] || []).find((item) => item.id === skill.id);
                         const isSelected = Number(selected[suggestion.id]) === skill.id;
                         return <button type="button" key={skill.id} className={`candidate-option ${isSelected ? "selected" : ""}`} onClick={() => setSelected((current) => ({ ...current, [suggestion.id]: skill.id }))}>
-                          <span className="radio-mark">{isSelected && <span />}</span><span className="candidate-name">{skill.name}<small>{skill.category || "Kategori belirtilmemiş"}</small></span>{ranked && <span className="match-score">{Math.round(ranked.score * 100)}% yakın</span>}
+                          <span className="radio-mark">{isSelected && <span />}</span><span className="candidate-name">{skill.name}<small>{SKILL_CATEGORIES[skill.category] || skill.category || "Kategori belirtilmemiş"}</small></span>{ranked && <span className="match-score">{Math.round(ranked.score * 100)}% yakın</span>}
                         </button>;
                       })}
-                      {!search[suggestion.id] && options.length === 0 && <p className="no-candidates">Yakın bir eşleşme bulamadık. Katalogda arama yapabilirsin.</p>}
+                      {!search[suggestion.id] && options.length === 0 && <p className="no-candidates">Benzer bir beceri bulamadık. Büyük ihtimalle yeni bir beceri; aşağıdan ekleyebilirsin.</p>}
                     </div>
-                    <label className="search-label" htmlFor={`catalog-${suggestion.id}`}>Katalogda başka beceri ara</label>
+                    <label className="search-label" htmlFor={`catalog-${suggestion.id}`}>Listede başka beceri ara</label>
                     <input id={`catalog-${suggestion.id}`} className="catalog-search" type="search" placeholder="Örn. React, PostgreSQL, Python" value={search[suggestion.id] || ""} onChange={(e) => { setSearch((current) => ({ ...current, [suggestion.id]: e.target.value })); setSelected((current) => ({ ...current, [suggestion.id]: "" })); }} />
                     {search[suggestion.id] && <div className="search-results" role="listbox" aria-label="Katalog becerileri">
-                      {options.length ? options.slice(0, 8).map((skill) => <button key={skill.id} role="option" aria-selected={Number(selected[suggestion.id]) === skill.id} onClick={() => { setSelected((current) => ({ ...current, [suggestion.id]: skill.id })); setSearch((current) => ({ ...current, [suggestion.id]: "" })); }}>{skill.name}<span>{skill.category || ""}</span></button>) : <p>Bu aramayla eşleşen beceri bulunamadı.</p>}
+                      {options.length ? options.slice(0, 8).map((skill) => <button key={skill.id} role="option" aria-selected={Number(selected[suggestion.id]) === skill.id} onClick={() => { setSelected((current) => ({ ...current, [suggestion.id]: skill.id })); setSearch((current) => ({ ...current, [suggestion.id]: "" })); }}>{skill.name}<span>{SKILL_CATEGORIES[skill.category] || skill.category || ""}</span></button>) : <p>Bu aramayla eşleşen beceri bulunamadı.</p>}
                     </div>}
                     <div className="card-actions"><span className="selection-summary">{selectedSkill ? <>Seçilen: <strong>{selectedSkill.name}</strong></> : "Eşleştirme seçilmedi"}</span><button type="button" className="button button-quiet" disabled={resolving === suggestion.id} onClick={() => rejectSuggestion(suggestion)}>Reddet</button><button className="button button-primary" disabled={!selectedSkill || resolving === suggestion.id} onClick={() => mapSuggestion(suggestion)}>{resolving === suggestion.id ? "Eşleştiriliyor…" : "Eşleştirmeyi onayla"}</button></div>
+                    <NewPersonalSkill suggestion={suggestion} api={api} token={token} disabled={resolving === suggestion.id} onAdded={async (skill) => { setError(""); setNotice(`“${skill.name}” becerisi eklendi. Görmek için ilanı yeniden analiz et.`); await load(token); noticeRef.current?.focus(); }} />
                   </div>
                 </article>
               );
             })}
           </section>
         )}
-        <p className="privacy-note"><span>🔒</span> Beceri eşleştirmelerin kişiseldir; genel skill kataloğuna otomatik alias eklenmez.</p>
+        <p className="privacy-note"><span>🔒</span> Eklediğin ve eşleştirdiğin beceriler yalnızca senin hesabında geçerlidir.</p>
           </>
         )}
           </div>

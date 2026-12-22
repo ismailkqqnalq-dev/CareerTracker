@@ -21,7 +21,7 @@ const RESOURCES = {
       { name: "type", label: "Fırsat türü", kind: "text", maxLength: 50, placeholder: "İş, staj, freelance…", list: "opportunity-types" },
       { name: "application_date", label: "Başvuru tarihi", kind: "date", defaultToday: true },
       { name: "status", label: "Durum", kind: "select", required: true, options: OPPORTUNITY_STATUSES },
-      { name: "salary", label: "Maaş / ücret", kind: "number", min: 0, more: true },
+      { name: "salary", label: "Maaş / ücret (hepsinde aynı birim, ör. aylık net TL)", kind: "number", min: 0, more: true },
       { name: "location", label: "Konum", kind: "text", maxLength: 200, more: true },
       { name: "job_link", label: "İlan bağlantısı", kind: "url", maxLength: 2048, placeholder: "https://…", more: true },
       { name: "last_contact_date", label: "Son iletişim tarihi", kind: "date", defaultToday: true, more: true },
@@ -595,7 +595,7 @@ function Overview({ api, token, onNavigate }) {
               <button type="button" onClick={() => onNavigate("contacts")}><span>↗</span><strong>Kişiler</strong><small>{data.contacts.totalCount} kayıt</small></button>
               <button type="button" onClick={() => onNavigate("activities")}><span>◷</span><strong>Aktiviteler</strong><small>{data.activities.totalCount} kayıt</small></button>
               <button type="button" onClick={() => onNavigate("profile")}><span>◎</span><strong>Beceri profili</strong><small>Profilini ve eşleşmeni gör</small></button>
-              <button type="button" onClick={() => onNavigate("suggestions")}><span>⌕</span><strong>İlan & beceri merkezi</strong><small>OCR ve ilan analizi</small></button>
+              <button type="button" onClick={() => onNavigate("suggestions")}><span>⌕</span><strong>İlan analizi</strong><small>İlanı becerilerinle ve CV'nle karşılaştır</small></button>
             </div>
           </section>
         </div>

@@ -18,7 +18,7 @@ const PROFILE_LEVELS = {
   expert: "Uzman",
 };
 
-const SKILL_CATEGORIES = {
+export const SKILL_CATEGORIES = {
   language: "Programlama dili",
   framework: "Framework",
   database: "Veritabanı",
@@ -27,7 +27,10 @@ const SKILL_CATEGORIES = {
   library: "Kütüphane",
   platform: "Platform",
   cloud: "Bulut",
+  api: "API",
+  testing: "Test",
   concept: "Kavram",
+  other: "Diğer (ör. muhasebe, mevzuat)",
 };
 
 const SECTION_MATCHES = [
@@ -114,7 +117,7 @@ export default function JobAnalysisResults({ result, onSuggestTerm }) {
     <section className="analysis-results" aria-live="polite">
       <h3>İlan özeti ve beceri karşılaştırması</h3>
       <p className="analysis-explanation" role="note">
-        Bu sonuçlar katalogdaki ad ve alias eşleşmelerine dayanır; katalogda olmayan beceriler algılanmayabilir. Sonuçları ilan metniyle karşılaştır.
+        Bu sonuçlar sistemin tanıdığı beceri adlarına dayanır; tanımadığı beceriler görünmeyebilir. Sonuçları ilan metniyle karşılaştır.
       </p>
       {result.role && (
         <p className="analysis-role">
@@ -152,8 +155,10 @@ export default function JobAnalysisResults({ result, onSuggestTerm }) {
         </section>
       )}
 
-      <h4>Bulunan beceriler</h4>
+      {!result.skills?.length && <h4>Bulunan beceriler</h4>}
       {result.skills?.length ? (
+        <details className="fold">
+        <summary><h4>Bulunan beceriler</h4> ({result.skills.length}) · ayrıntıları göster</summary>
         <ul className="analysis-skill-list">
           {result.skills.map((skill) => (
             <li key={skill.skill_id}>
@@ -169,7 +174,8 @@ export default function JobAnalysisResults({ result, onSuggestTerm }) {
             </li>
           ))}
         </ul>
-      ) : <p>Katalogda tanınan beceri eşleşmesi bulunamadı.</p>}
+        </details>
+      ) : <p>Bu ilanda tanıdığımız bir beceri bulamadık. İlandaki becerileri <a href="#new-skill">“Listede olmayan bir beceri mi var?”</a> kutusundan ekleyip ilanı yeniden analiz edebilirsin.</p>}
 
       {result.unrecognized_terms?.length > 0 && onSuggestTerm && (
         <UnrecognizedTerms terms={result.unrecognized_terms} onSuggestTerm={onSuggestTerm} />

@@ -21,7 +21,7 @@ function ApplicationAnalyticsPanel({ api, token }) {
       })
       .catch((requestError) => {
         if (current && requestError.status !== 401) {
-          setError("Başvuru analizi yüklenemedi. Bağlantını kontrol edip tekrar deneyebilirsin.");
+          setError("Başvuru istatistikleri yüklenemedi. Bağlantını kontrol edip tekrar deneyebilirsin.");
         }
       })
       .finally(() => {
