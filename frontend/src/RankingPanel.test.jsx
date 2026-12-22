@@ -4,6 +4,7 @@ import RankingPanel from "./RankingPanel.jsx";
 import { loadRankingPrefs, rankOpportunities, saveRankingPrefs } from "./ranking.js";
 
 const W = { salary: 3, skillMatch: 3, location: 3, learning: 3 };
+const ONLY_SKILL = { salary: 0, skillMatch: 3, location: 0, learning: 0 };
 
 describe("rankOpportunities", () => {
   it("scores as weighted average of known criteria and sorts descending", () => {
@@ -40,9 +41,10 @@ describe("rankOpportunities", () => {
   it("puts entries without any usable data last without a rank", () => {
     const result = rankOpportunities([
       { id: 1 },
-      { id: 2, skillMatch: 10 },
+      { id: 2, salary: 10, skillMatch: 10, location: 1, learning: 1 },
     ], W);
-    expect(result.map((entry) => [entry.id, entry.score, entry.rank])).toEqual([[2, 10, 1], [1, null, null]]);
+    // id2: (3*100 + 3*10 + 3*20 + 3*20) / 12 = 37.5 -> 38
+    expect(result.map((entry) => [entry.id, entry.score, entry.rank])).toEqual([[2, 38, 1], [1, null, null]]);
     expect(rankOpportunities([{ id: 1, skillMatch: 10 }], { salary: 0, skillMatch: 0, location: 0, learning: 0 })[0].score).toBeNull();
   });
 
@@ -51,7 +53,7 @@ describe("rankOpportunities", () => {
       { id: 1, skillMatch: 50 },
       { id: 2, skillMatch: 50 },
       { id: 3, skillMatch: 20 },
-    ], W);
+    ], ONLY_SKILL);
     expect(result.map((entry) => entry.rank)).toEqual([1, 1, 3]);
   });
 
@@ -59,8 +61,30 @@ describe("rankOpportunities", () => {
     const result = rankOpportunities([
       { id: 1, skillMatch: 50.2 },
       { id: 2, skillMatch: 49.8 },
-    ], W);
+    ], ONLY_SKILL);
     expect(result.map((entry) => [entry.score, entry.rank])).toEqual([[50, 1], [50, 1]]);
+  });
+
+  it("never ranks an entry with missing criteria above or among complete ones", () => {
+    const result = rankOpportunities([
+      { id: 3, salary: 100, skillMatch: 100 },
+      { id: 1, salary: 60, skillMatch: 52, location: 3, learning: 3 },
+    ], W);
+    // id1: (3*60 + 3*52 + 3*60 + 3*60) / 12 = 58 ; id3 eldeki bilgilerle 100 ama eksik
+    expect(result.map((entry) => [entry.id, entry.score, entry.rank, entry.complete])).toEqual([[1, 58, 1, true], [3, 100, null, false]]);
+    expect(result[1].missing).toEqual(["location", "learning"]);
+  });
+
+  it("sorts incomplete entries by provisional score and never counts weight 0 as missing", () => {
+    const items = [
+      { id: 1, salary: 50, skillMatch: 10 },
+      { id: 2, salary: 100, skillMatch: 90 },
+    ];
+    const open = rankOpportunities(items, { ...W, location: 0, learning: 0 });
+    expect(open.map((entry) => [entry.id, entry.rank, entry.missing])).toEqual([[2, 1, []], [1, 2, []]]);
+    const partial = rankOpportunities(items, { ...W, learning: 0 });
+    // id2: (3*100 + 3*90) / 6 = 95 ; id1: (3*50 + 3*10) / 6 = 30
+    expect(partial.map((entry) => [entry.id, entry.score, entry.rank, entry.missing])).toEqual([[2, 95, null, ["location"]], [1, 30, null, ["location"]]]);
   });
 
   it("does not mutate its input", () => {
@@ -80,6 +104,17 @@ describe("ranking preferences", () => {
     saveRankingPrefs("a@x.com", prefs);
     expect(loadRankingPrefs("a@x.com")).toEqual(prefs);
     expect(loadRankingPrefs("b@x.com")).toEqual({ weights: W, ratings: {} });
+  });
+
+  it("keeps a valid selection, drops bad ids, caps at 10, and loads old prefs without one", () => {
+    saveRankingPrefs("a@x.com", { weights: W, ratings: {}, selected: [] });
+    expect(loadRankingPrefs("a@x.com").selected).toEqual([]);
+    window.localStorage.setItem("careertracker.ranking.a@x.com", JSON.stringify({ selected: [3, 3, "a", 2.5, -1, 5] }));
+    expect(loadRankingPrefs("a@x.com").selected).toEqual([3, 5]);
+    window.localStorage.setItem("careertracker.ranking.a@x.com", JSON.stringify({ selected: Array.from({ length: 14 }, (_, i) => i + 1) }));
+    expect(loadRankingPrefs("a@x.com").selected).toHaveLength(10);
+    window.localStorage.setItem("careertracker.ranking.a@x.com", JSON.stringify({ weights: W, selected: "1,2" }));
+    expect("selected" in loadRankingPrefs("a@x.com")).toBe(false);
   });
 
   it("falls back on broken JSON and out-of-range values", () => {
@@ -118,6 +153,8 @@ function makeApi({ opportunities, matches = {}, failMatch = new Set() }) {
   };
 }
 
+const PROVISIONAL = /Eldeki bilgilerle/;
+
 const standard = () => makeApi({
   opportunities: [
     opp(1, "Alfa", 60000, "Teklif"),
@@ -132,46 +169,128 @@ const standard = () => makeApi({
   },
 });
 
-const rows = (container) => [...container.querySelectorAll("ol > li")].map((li) => li.textContent);
+const rows = (container) => [...container.querySelectorAll(".ranking-list > li")].map((li) => li.textContent);
 
 describe("RankingPanel", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => cleanup());
 
-  it("preselects offers, hides rejected, ranks by hand-computable scores", async () => {
+  it("preselects offers, hides rejected, and keeps entries with missing info unranked", async () => {
     const api = standard();
     const { container } = render(<RankingPanel api={api} token="t" email="a@x.com" />);
-    await screen.findByText(/Puan: 75\/100/);
-    // Alfa: maaş 100, uyum 40 -> 70 ; Beta: maaş 50, uyum 100 -> 75
+    await screen.findByText("Eldeki bilgilerle: 75/100");
+    // Beta: maaş 50, uyum 100 -> (3×50 + 3×100) ÷ 6 = 75 ; Alfa: maaş 100, uyum 40 -> 70
+    expect(screen.getByText(/Hiçbir fırsatın bilgisi tam değil/)).toBeTruthy();
+    expect(container.querySelector("ol")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Bilgisi eksik olanlar" })).toBeTruthy();
     const list = rows(container);
-    expect(list[0]).toMatch(/^1\. Beta/);
-    expect(list[0]).toContain("Puan: 75/100");
-    expect(list[0]).toContain("Maaş: 50");
+    expect(list[0]).toMatch(/^Beta/);
+    expect(list[0]).toContain("Eldeki bilgilerle: 75/100");
+    expect(list[0]).toContain("Maaş: 50 (30.000)");
+    expect(list[0]).not.toContain("Maaş (girilen)");
     expect(list[0]).toContain("Beceri uyumu: 100");
     expect(list[0]).toContain("Konum: bilgi yok");
-    expect(list[0]).toContain("2/4 ölçütle hesaplandı");
-    expect(list[1]).toMatch(/^2\. Alfa/);
-    expect(list[1]).toContain("Puan: 70/100");
+    expect(list[0]).toContain("Hesap: (3×50 + 3×100) ÷ 6 = 75");
+    expect(list[0]).toContain("Eksik: Konum, Öğrenme fırsatı.");
+    expect(list[0]).toContain("Konum → yukarıda puan ver; Öğrenme fırsatı → yukarıda puan ver");
+    expect(list[1]).toMatch(/^Alfa/);
+    expect(list[1]).toContain("Eldeki bilgilerle: 70/100");
+    expect(list[1]).toContain("Maaş: 100 (60.000)");
+    expect(list.join("")).not.toMatch(/\d\. (Alfa|Beta)/);
     expect(screen.queryByLabelText(/Delta/)).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Alfa/ }).checked).toBe(true);
     expect(screen.getByRole("checkbox", { name: /Gama/ }).checked).toBe(false);
-    expect(screen.getByText(/aynı para biriminde/)).toBeTruthy();
     expect(screen.getByText(/tavsiye değil/)).toBeTruthy();
+    expect(screen.getByText(/maaş ÷ seçilenlerin en yükseği; 1-5 puanlar 20-100 olur/)).toBeTruthy();
     expect(api.request.mock.calls.map((call) => call[0]).sort()).toEqual(["/opportunities/1/skill-match", "/opportunities/2/skill-match"]);
+  });
+
+  it("ranks complete entries and lists a higher-scoring incomplete one below them", async () => {
+    saveRankingPrefs("a@x.com", { weights: W, ratings: { 1: { location: 5, learning: 4 }, 2: { location: 5 } } });
+    const { container } = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText("Puan: 80/100");
+    // Alfa: (3×100 + 3×40 + 3×100 + 3×80) ÷ 12 = 80 ; Beta: (3×50 + 3×100 + 3×100) ÷ 9 = 83.3 -> 83 ama öğrenme puanı yok
+    const ranked = [...container.querySelectorAll("ol > li")].map((li) => li.textContent);
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]).toMatch(/^1\. Alfa/);
+    expect(ranked[0]).toContain("Hesap: (3×100 + 3×40 + 3×100 + 3×80) ÷ 12 = 80");
+    const muted = container.querySelector("ul.ranking-list > li");
+    expect(muted.textContent).toMatch(/^Beta/);
+    expect(muted.textContent).toContain("Eldeki bilgilerle: 83/100");
+    expect(muted.textContent).toContain("Eksik: Öğrenme fırsatı.");
+    expect(muted.textContent).toContain("Hesap: (3×50 + 3×100 + 3×100) ÷ 9 = 83");
+    expect(screen.queryByText(/Hiçbir fırsatın bilgisi tam değil/)).toBeNull();
+  });
+
+  it("never calls a criterion with importance 0 missing", async () => {
+    saveRankingPrefs("a@x.com", { weights: { ...W, location: 0, learning: 0 }, ratings: {} });
+    const { container } = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText("Puan: 75/100");
+    // Beta: (3×50 + 3×100) ÷ 6 = 75 ; Alfa: (3×100 + 3×40) ÷ 6 = 70
+    const list = rows(container);
+    expect(list[0]).toMatch(/^1\. Beta/);
+    expect(list[0]).not.toContain("Eksik");
+    expect(list[0]).not.toContain("Konum →");
+    expect(list[1]).toMatch(/^2\. Alfa.*Puan: 70\/100/);
+    expect(screen.queryByText("Bilgisi eksik olanlar")).toBeNull();
+  });
+
+  it("tells how to fill salary and skill match, and a salary-less entry never leads", async () => {
+    saveRankingPrefs("a@x.com", { weights: { ...W, location: 0, learning: 0 }, ratings: {} });
+    const api = makeApi({
+      opportunities: [opp(1, "Alfa", null, "Teklif"), opp(2, "Beta", 30000, "Teklif")],
+      matches: { 1: { required_skill_count: 0, match_percentage: 0 }, 2: { required_skill_count: 1, match_percentage: 50 } },
+    });
+    const { container } = render(<RankingPanel api={api} token="t" email="a@x.com" />);
+    await screen.findByText("Puan: 75/100");
+    // Beta: (3×100 + 3×50) ÷ 6 = 75
+    expect(rows(container)[0]).toMatch(/^1\. Beta/);
+    const alfa = rows(container)[1];
+    expect(alfa).toContain("Eldeki bilgilerle: hesaplanamadı");
+    expect(alfa).toContain("Eksik: Maaş, Beceri uyumu.");
+    expect(alfa).toContain("Maaş → Başvurular'da maaş gir");
+    expect(alfa).toContain("Beceri uyumu → Profil ve eşleşme'de bu başvuruya beceri ekle");
+  });
+
+  it("does not flash an entry as incomplete while skill match is loading", async () => {
+    const api = standard();
+    api.request.mockImplementation(() => new Promise(() => {}));
+    render(<RankingPanel api={api} token="t" email="a@x.com" />);
+    await screen.findByText(/Beceri uyumları yükleniyor/);
+    expect(screen.queryByText("Bilgisi eksik olanlar")).toBeNull();
+    expect(screen.queryByText(/Eksik:/)).toBeNull();
+    expect(screen.queryByText(PROVISIONAL)).toBeNull();
+  });
+
+  it("shows a clear currency warning only when two selected entries have salaries", async () => {
+    render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toMatch(/aynı para biriminde ve aynı dönemde/);
+    expect(note.textContent).toMatch(/Euro/);
+    cleanup();
+    const one = makeApi({
+      opportunities: [opp(1, "Alfa", 5000, "Teklif"), opp(2, "Beta", null, "Teklif")],
+      matches: { 1: { required_skill_count: 1, match_percentage: 50 }, 2: { required_skill_count: 1, match_percentage: 50 } },
+    });
+    render(<RankingPanel api={one} token="t" email="a@x.com" />);
+    await screen.findAllByText(PROVISIONAL);
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("re-ranks immediately and ignores a criterion with importance 0", async () => {
     const { container } = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findByText(/Puan: 75\/100/);
+    await screen.findByText("Eldeki bilgilerle: 75/100");
     fireEvent.change(screen.getByLabelText("Beceri uyumu önemi"), { target: { value: "0" } });
-    expect(rows(container)[0]).toMatch(/^1\. Alfa.*Puan: 100\/100/);
-    expect(rows(container)[0]).toContain("1/4 ölçütle hesaplandı");
+    // Alfa: (3×100) ÷ 3 = 100 ; beceri uyumu artık eksik sayılmaz
+    expect(rows(container)[0]).toMatch(/^Alfa.*Eldeki bilgilerle: 100\/100/);
+    expect(rows(container)[0]).toContain("Hesap: (3×100) ÷ 3 = 100");
+    expect(rows(container)[0]).toContain("Eksik: Konum, Öğrenme fırsatı.");
   });
 
   it("fetches skill match only once per selected opportunity and for new selections", async () => {
     const api = standard();
     render(<RankingPanel api={api} token="t" email="a@x.com" />);
-    await screen.findByText(/Puan: 75\/100/);
+    await screen.findByText("Eldeki bilgilerle: 75/100");
     fireEvent.click(screen.getByRole("checkbox", { name: /Gama/ }));
     fireEvent.change(screen.getByLabelText("Maaş önemi"), { target: { value: "1" } });
     await waitFor(() => expect(api.request).toHaveBeenCalledTimes(3));
@@ -182,11 +301,11 @@ describe("RankingPanel", () => {
 
   it("uses own ratings, shows 'puan ver' default and saves them", async () => {
     const { container } = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findByText(/Puan: 75\/100/);
+    await screen.findByText("Eldeki bilgilerle: 75/100");
     expect(screen.getByLabelText("Alfa Konum puanı").value).toBe("");
     fireEvent.change(screen.getByLabelText("Alfa Konum puanı"), { target: { value: "5" } });
-    // Alfa: (100 + 40 + 100)/3 = 80
-    await waitFor(() => expect(rows(container)[0]).toMatch(/^1\. Alfa.*Puan: 80\/100.*Konum: 100.*3\/4/));
+    // Alfa: (3×100 + 3×40 + 3×100) ÷ 9 = 80; öğrenme puanı yok, bu yüzden hâlâ eksik
+    await waitFor(() => expect(rows(container)[0]).toMatch(/^Alfa.*Eldeki bilgilerle: 80\/100.*Konum: 100.*\(3×100 \+ 3×40 \+ 3×100\) ÷ 9 = 80/));
     expect(loadRankingPrefs("a@x.com").ratings[1]).toEqual({ location: 5 });
     fireEvent.change(screen.getByLabelText("Alfa Konum puanı"), { target: { value: "" } });
     expect(loadRankingPrefs("a@x.com").ratings[1]).toBeUndefined();
@@ -195,7 +314,7 @@ describe("RankingPanel", () => {
   it("restores saved preferences on reopening", async () => {
     saveRankingPrefs("a@x.com", { weights: { salary: 1, skillMatch: 4, location: 3, learning: 3 }, ratings: { 2: { learning: 2 } } });
     render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findAllByText(/Puan:/);
+    await screen.findAllByText(PROVISIONAL);
     expect(screen.getByLabelText("Beceri uyumu önemi").value).toBe("4");
     expect(screen.getByLabelText("Beta Öğrenme fırsatı puanı").value).toBe("2");
   });
@@ -205,7 +324,7 @@ describe("RankingPanel", () => {
     saveRankingPrefs("a@x.com", stored);
     const api = standard();
     const { rerender } = render(<RankingPanel api={api} token="t" email={undefined} />);
-    await screen.findAllByText(/Puan:/);
+    await screen.findAllByText(PROVISIONAL);
     expect(loadRankingPrefs("a@x.com")).toEqual(stored);
     rerender(<RankingPanel api={api} token="t" email="a@x.com" />);
     await waitFor(() => expect(screen.getByLabelText("Maaş önemi").value).toBe("1"));
@@ -223,15 +342,16 @@ describe("RankingPanel", () => {
     const { container } = render(<RankingPanel api={api} token="t" email="a@x.com" />);
     await screen.findByText(/Alfa için beceri uyumu alınamadı/);
     const alfa = rows(container).find((text) => text.includes("Alfa"));
-    expect(alfa).toContain("Beceri uyumu: bilgi yok");
-    expect(alfa).toContain("1/4 ölçütle hesaplandı");
+    expect(alfa).toContain("Beceri uyumu: alınamadı");
+    expect(alfa).not.toContain("Beceri uyumu →");
+    expect(alfa).not.toMatch(/Eksik:[^.]*Beceri/);
+    expect(alfa).toContain("Beceri uyumu alınamadı; yukarıdaki tekrar dene");
     expect(rows(container).find((text) => text.includes("Beta"))).toContain("Beceri uyumu: 100");
-    expect(screen.getByText(/farklı ölçütlerle hesaplandı/)).toBeTruthy();
     failing.clear();
     fireEvent.click(screen.getByRole("button", { name: /Alfa beceri uyumunu tekrar dene/ }));
     await waitFor(() => expect(screen.queryByText(/Alfa için beceri uyumu alınamadı/)).toBeNull());
     await waitFor(() => expect(rows(container).find((text) => text.includes("Alfa"))).toContain("Beceri uyumu: 100"));
-    expect(screen.queryByText(/farklı ölçütlerle hesaplandı/)).toBeNull();
+    expect(rows(container).find((text) => text.includes("Alfa"))).not.toContain("tekrar dene düğmesini");
   });
 
   it("treats zero required skills as unknown, not 0%", async () => {
@@ -245,20 +365,20 @@ describe("RankingPanel", () => {
 
   it("explains when fewer than two are selected", async () => {
     render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findAllByText(/Puan:/);
+    await screen.findAllByText(PROVISIONAL);
     fireEvent.click(screen.getByRole("checkbox", { name: /Alfa/ }));
     expect(screen.getByText(/en az iki fırsat seç/)).toBeTruthy();
-    expect(screen.queryByText(/Puan:/)).toBeNull();
+    expect(screen.queryByText(PROVISIONAL)).toBeNull();
   });
 
   it("explains when all importances are 0", async () => {
     render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findAllByText(/Puan:/);
+    await screen.findAllByText(PROVISIONAL);
     for (const label of ["Maaş", "Beceri uyumu", "Konum", "Öğrenme fırsatı"]) {
       fireEvent.change(screen.getByLabelText(`${label} önemi`), { target: { value: "0" } });
     }
     expect(screen.getByText(/Bütün önemler 0/)).toBeTruthy();
-    expect(screen.queryByText(/Puan:/)).toBeNull();
+    expect(screen.queryByText(PROVISIONAL)).toBeNull();
   });
 
   it("shows an explanation instead of a score when no data exists", async () => {
@@ -267,7 +387,7 @@ describe("RankingPanel", () => {
       matches: { 1: { required_skill_count: 0, match_percentage: 0 }, 2: { required_skill_count: 0, match_percentage: 0 } },
     });
     render(<RankingPanel api={api} token="t" email="a@x.com" />);
-    await waitFor(() => expect(screen.getAllByText(/Puan hesaplanamadı/)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("Eldeki bilgilerle: hesaplanamadı")).toHaveLength(2));
   });
 
   it("limits the selection to 10 and filters only when there are more than 10", async () => {
@@ -285,7 +405,7 @@ describe("RankingPanel", () => {
 
   it("has no filter for 10 or fewer opportunities", async () => {
     render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
-    await screen.findAllByText(/Puan:/);
+    await screen.findAllByText(PROVISIONAL);
     expect(screen.queryByLabelText("Fırsat ara")).toBeNull();
   });
 
@@ -325,10 +445,52 @@ describe("RankingPanel", () => {
     errors.mockRestore();
   });
 
+  it("fills the first screen up to three entries when fewer than two offers exist", async () => {
+    const api = makeApi({
+      opportunities: [opp(1, "Alfa", 1, "Başvuruldu"), opp(2, "Beta", 1, "Teklif"), opp(3, "Gama", 1, "Başvuruldu"), opp(4, "Delta", 1, "Başvuruldu")],
+    });
+    render(<RankingPanel api={api} token="t" email="a@x.com" />);
+    await screen.findByText(/Karşılaştırılacak fırsatlar \(3\/10\)/);
+    const checked = screen.getAllByRole("checkbox").filter((box) => box.checked).map((box) => box.closest("label").textContent);
+    expect(checked.map((text) => text.split(" ")[0])).toEqual(["Alfa", "Beta", "Gama"]);
+  });
+
+  it("remembers the selection per email, including an empty one made on purpose", async () => {
+    const first = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText("Eldeki bilgilerle: 75/100");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Gama/ }));
+    expect(loadRankingPrefs("a@x.com").selected).toEqual([1, 2, 3]);
+    first.unmount();
+    const second = render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText(/Karşılaştırılacak fırsatlar \(3\/10\)/);
+    expect(screen.getByRole("checkbox", { name: /Gama/ }).checked).toBe(true);
+    for (const name of [/Alfa/, /Beta/, /Gama/]) fireEvent.click(screen.getByRole("checkbox", { name }));
+    expect(loadRankingPrefs("a@x.com").selected).toEqual([]);
+    second.unmount();
+    render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText(/Karşılaştırılacak fırsatlar \(0\/10\)/);
+    expect(screen.getAllByRole("checkbox").some((box) => box.checked)).toBe(false);
+  });
+
+  it("ignores stored ids that are rejected or no longer in the list", async () => {
+    saveRankingPrefs("a@x.com", { weights: W, ratings: {}, selected: [3, 4, 99] });
+    render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findByText(/Karşılaştırılacak fırsatlar \(1\/10\)/);
+    expect(screen.getByRole("checkbox", { name: /Gama/ }).checked).toBe(true);
+    expect(screen.getByRole("checkbox", { name: /Alfa/ }).checked).toBe(false);
+  });
+
+  it("keeps the section labelled but hides the duplicate visible heading", async () => {
+    render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
+    await screen.findAllByText(PROVISIONAL);
+    expect(screen.getByRole("region", { name: "Başvuru sıralama" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Başvuru sıralama" }).className).toContain("visually-hidden");
+  });
+
   it("marks the result list as a polite live region", async () => {
     render(<RankingPanel api={standard()} token="t" email="a@x.com" />);
     const heading = await screen.findByRole("heading", { name: "Sıralama" });
-    expect(within(heading.parentElement).getAllByRole("listitem").length).toBeGreaterThan(0);
+    await waitFor(() => expect(within(heading.parentElement).getAllByRole("listitem").length).toBeGreaterThan(0));
     expect(heading.parentElement.getAttribute("aria-live")).toBe("polite");
   });
 });

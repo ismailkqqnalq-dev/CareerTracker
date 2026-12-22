@@ -13,7 +13,7 @@ function jsonResponse(status, body) {
 // Uygulama genel bakışla açılır; öneri ve ilan testleri önce kendi sekmelerine geçer.
 function renderAtSuggestions() {
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Beceri önerileri" }));
+  fireEvent.click(screen.getByRole("button", { name: "İlan analizi" }));
 }
 
 function setupLoggedInApp() {
@@ -308,7 +308,7 @@ describe("skill suggestion input", () => {
     renderAtSuggestions();
 
     expect((await screen.findByRole("alert")).textContent).toContain("İstek tamamlanamadı");
-    expect(screen.getByRole("heading", { name: "Beceri önerileri" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "İlan analizi" })).toBeTruthy();
     expect(screen.getByLabelText("Beceri adı")).toBeTruthy();
   });
 
@@ -350,7 +350,7 @@ describe("job text analysis", () => {
     expect(await screen.findByRole("heading", { name: "Bulunan beceriler" })).toBeTruthy();
     expect(screen.getByText("Backend Engineer")).toBeTruthy();
     expect(screen.getByText("Başlık satırından algılanan rol:")).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toContain("katalogda olmayan beceriler algılanmayabilir");
+    expect(screen.getByRole("note").textContent).toContain("tanımadığı beceriler görünme");
     expect(screen.getByText("Python")).toBeTruthy();
     expect(screen.getByText("Programlama dili")).toBeTruthy();
     expect(screen.getByText("Zorunlu bölüm · satır 2")).toBeTruthy();
@@ -436,7 +436,7 @@ describe("job text analysis", () => {
     expect(preferredSummary).toContain("0 / 1");
     expect(preferredSummary).toContain("%0 profilde kayıtlı");
     expect(screen.getByText(/iş için uygunluk veya başarı olasılığı değildir/i)).toBeTruthy();
-    expect(screen.getByText(/katalog dışındaki beceriler görünmeyebilir/i)).toBeTruthy();
+    expect(screen.getByText(/tanımadıklarını aşağıdan ekleyebilirsin/i)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "https://example.test/jobs/1" })).toBeNull();
   });
 
@@ -686,7 +686,7 @@ describe("application analytics navigation", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Başvuru analizi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Başvuru istatistikleri" }));
 
     expect(await screen.findByRole("heading", { name: "Aylık başvurular" })).toBeTruthy();
     expect(await screen.findByRole("listitem", { name: "2026-12: 1 başvuru" })).toBeTruthy();
@@ -705,7 +705,7 @@ describe("application analytics navigation", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Başvuru analizi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Başvuru istatistikleri" }));
 
     expect(await screen.findByRole("heading", { name: "Hesabına giriş yap" })).toBeTruthy();
     expect(sessionStorage.getItem("careertracker_token")).toBeNull();

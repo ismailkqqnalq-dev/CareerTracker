@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_WEIGHTS, loadRankingPrefs, rankOpportunities, saveRankingPrefs } from "./ranking.js";
+import { CRITERIA, DEFAULT_WEIGHTS, MAX_SELECTED, loadRankingPrefs, rankOpportunities, saveRankingPrefs } from "./ranking.js";
 
-const MAX_SELECTED = 10;
 const FILTER_THRESHOLD = 10;
 const CRITERIA_LABELS = [
   ["salary", "Maaş"],
@@ -9,11 +8,29 @@ const CRITERIA_LABELS = [
   ["location", "Konum"],
   ["learning", "Öğrenme fırsatı"],
 ];
+const LABELS = Object.fromEntries(CRITERIA_LABELS);
+const HINTS = {
+  salary: "Başvurular'da maaş gir",
+  skillMatch: "Profil ve eşleşme'de bu başvuruya beceri ekle",
+  location: "yukarıda puan ver",
+  learning: "yukarıda puan ver",
+};
 const RATING_FIELDS = [["location", "Konum"], ["learning", "Öğrenme fırsatı"]];
+
+const formatNumber = (value) => new Intl.NumberFormat("tr-TR").format(value);
+
+// Kayıtlı seçim varsa ona uyulur (listede olmayanlar atılır); yoksa teklifler, azsa ilk başvurular seçilir.
+function pickSelection(opportunities, stored) {
+  const ids = new Set(opportunities.map((item) => item.id));
+  const valid = (stored ?? []).filter((id) => ids.has(id)).slice(0, MAX_SELECTED);
+  if (stored && (valid.length || !stored.length)) return valid;
+  const offers = opportunities.filter((item) => item.status === "Teklif");
+  const picked = offers.length >= 2 ? offers : [...offers, ...opportunities.filter((item) => item.status !== "Teklif")].slice(0, 3);
+  return picked.slice(0, MAX_SELECTED).map((item) => item.id);
+}
 
 export default function RankingPanel({ api, token, email }) {
   const [opportunities, setOpportunities] = useState([]);
-  const [selectedIds, setSelectedIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -37,9 +54,7 @@ export default function RankingPanel({ api, token, email }) {
     try {
       const all = await api.requestAll("/opportunities", { token });
       if (!mounted.current) return;
-      const active = all.filter((item) => item.status !== "Reddedildi");
-      setOpportunities(active);
-      setSelectedIds(active.filter((item) => item.status === "Teklif").slice(0, MAX_SELECTED).map((item) => item.id));
+      setOpportunities(all.filter((item) => item.status !== "Reddedildi"));
     } catch (loadError) {
       if (mounted.current && loadError.status !== 401) setError("Fırsatlar yüklenemedi. Tekrar deneyebilirsin.");
     } finally {
@@ -60,6 +75,8 @@ export default function RankingPanel({ api, token, email }) {
         if (mounted.current && matchError.status !== 401) setMatches((current) => ({ ...current, [id]: { state: "error" } }));
       });
   }, [api, token]);
+
+  const selectedIds = pickSelection(opportunities, prefs.selected);
 
   useEffect(() => {
     selectedIds.forEach((id) => {
@@ -84,7 +101,8 @@ export default function RankingPanel({ api, token, email }) {
   }
 
   function toggle(id) {
-    setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    const next = selectedIds.includes(id) ? selectedIds.filter((item) => item !== id) : [...selectedIds, id];
+    updatePrefs({ ...prefs, selected: next });
   }
 
   const query = filter.trim().toLocaleLowerCase("tr-TR");
@@ -107,22 +125,58 @@ export default function RankingPanel({ api, token, email }) {
     };
   }), weights);
   const byId = Object.fromEntries(opportunities.map((item) => [item.id, item]));
-  // Aynı sayıda ama farklı ölçütle hesaplananlar da birebir kıyaslanamaz; bu yüzden hangi ölçütler olduğuna bakılır.
-  const usedSets = new Set(ranked.filter((entry) => entry.score !== null).map((entry) => (
-    CRITERIA_LABELS.map(([key]) => entry[key] !== null && weights[key] > 0).join()
-  )));
+  const completeOnes = ranked.filter((entry) => entry.rank !== null);
+  const incompleteOnes = ranked.filter((entry) => entry.rank === null);
+  const matchState = (id) => matches[id]?.state;
+  const waitingForMatch = weights.skillMatch > 0 && selected.some((item) => !["ok", "error"].includes(matchState(item.id)));
+  const salaryCount = selected.filter((item) => item.salary > 0).length;
 
-  function criterionText(entry, key) {
-    if (key === "skillMatch" && matches[entry.id]?.state === "loading") return "yükleniyor…";
-    return entry[key] === null ? "bilgi yok" : String(entry[key]);
+  function chipText(entry, key) {
+    if (key === "skillMatch" && matchState(entry.id) === "error") return "alınamadı";
+    if (entry[key] === null) return "bilgi yok";
+    if (key === "salary") return `${entry.salary} (${formatNumber(byId[entry.id].salary)})`;
+    return String(entry[key]);
+  }
+
+  function formula(entry) {
+    const used = CRITERIA.filter((key) => entry[key] !== null && weights[key] > 0);
+    if (!used.length) return null;
+    const total = used.reduce((sum, key) => sum + weights[key], 0);
+    return `(${used.map((key) => `${weights[key]}×${entry[key]}`).join(" + ")}) ÷ ${total} = ${entry.score}`;
+  }
+
+  function renderEntry(entry) {
+    const item = byId[entry.id];
+    const skillFailed = matchState(entry.id) === "error";
+    const missing = entry.missing.filter((key) => !(key === "skillMatch" && skillFailed));
+    return (
+      <li key={entry.id} className={entry.rank === null ? "ranking-incomplete" : undefined}>
+        <strong>{entry.rank ? `${entry.rank}. ` : ""}{item.company} — {item.position}</strong>
+        <span className="ranking-score">
+          {entry.rank !== null ? `Puan: ${entry.score}/100` : `Eldeki bilgilerle: ${entry.score === null ? "hesaplanamadı" : `${entry.score}/100`}`}
+        </span>
+        <ul>
+          {CRITERIA_LABELS.map(([key, label]) => <li key={key}>{label}: {chipText(entry, key)}</li>)}
+        </ul>
+        {formula(entry) && <span className="muted">Hesap: {formula(entry)}</span>}
+        {missing.length > 0 && (
+          <p className="muted">
+            Eksik: {missing.map((key) => LABELS[key]).join(", ")}. {missing.map((key) => `${LABELS[key]} → ${HINTS[key]}`).join("; ")}.
+          </p>
+        )}
+        {skillFailed && entry.missing.includes("skillMatch") && (
+          <p className="muted">Beceri uyumu alınamadı; yukarıdaki tekrar dene düğmesini kullan.</p>
+        )}
+      </li>
+    );
   }
 
   return (
     <section className="analysis-card ranking-panel" aria-labelledby="ranking-title">
       <div className="analysis-heading">
-        <h2 id="ranking-title">Başvuru sıralama</h2>
+        <h2 id="ranking-title" className="visually-hidden">Başvuru sıralama</h2>
         <p className="muted">Karşılaştırmak istediklerini seç, ölçütlerin önemini belirle; puanlara göre sıralansın.</p>
-        <p className="analysis-privacy">Maaşlar aynı para biriminde ve aynı dönemde (örn. aylık net TL) olmalı. Sonuç tavsiye değil; senin verdiğin önemlere göre yapılan bir hesaptır.</p>
+        <p className="analysis-privacy">Sonuç tavsiye değil; senin verdiğin önemlere göre yapılan bir hesaptır.</p>
       </div>
 
       {loading && <p role="status">Fırsatlar yükleniyor…</p>}
@@ -154,7 +208,7 @@ export default function RankingPanel({ api, token, email }) {
                   <li key={item.id}>
                     <label>
                       <input type="checkbox" checked={checked} disabled={!checked && full} onChange={() => toggle(item.id)} />
-                      {" "}{item.company} — {item.position}
+                      <span>{item.company} — {item.position}</span>
                     </label>
                   </li>
                 );
@@ -206,29 +260,27 @@ export default function RankingPanel({ api, token, email }) {
               <p className="profile-empty">Sıralama için en az iki fırsat seç.</p>
             ) : allZero ? (
               <p className="profile-empty">Bütün önemler 0; puan hesaplanamaz. En az bir ölçütün önemini 0'dan büyük yap.</p>
+            ) : waitingForMatch ? (
+              <p role="status">Beceri uyumları yükleniyor…</p>
             ) : (
               <>
-                {usedSets.size > 1 && (
-                  <p className="muted">Bazı fırsatlarda bilgi eksik, farklı ölçütlerle hesaplandı; karşılaştırma daha az güvenilir.</p>
+                <p className="muted">Maaş değeri = maaş ÷ seçilenlerin en yükseği; 1-5 puanlar 20-100 olur. Puan, ağırlıklı ortalamadır.</p>
+                {salaryCount >= 2 && (
+                  <p className="ranking-warning" role="note">
+                    Maaşlar aynı para biriminde ve aynı dönemde olmalı (örn. aylık net TL). Euro gibi başka bir para birimindeki maaşı önce TL'ye çevirip öyle gir.
+                  </p>
                 )}
-                <ol className="ranking-list">
-                  {ranked.map((entry) => {
-                    const item = byId[entry.id];
-                    return (
-                      <li key={entry.id}>
-                        <strong>{entry.rank ? `${entry.rank}. ` : ""}{item.company} — {item.position}</strong>
-                        <span className="ranking-score">{entry.score === null ? "Puan hesaplanamadı (bilgi yok)" : `Puan: ${entry.score}/100`}</span>
-                        <ul>
-                          {CRITERIA_LABELS.map(([key, label]) => (
-                            <li key={key}>{label}: {criterionText(entry, key)}</li>
-                          ))}
-                          <li>Maaş (girilen): {item.salary ? new Intl.NumberFormat("tr-TR").format(item.salary) : "bilgi yok"}</li>
-                        </ul>
-                        <span className="muted">{entry.usedCriteria}/4 ölçütle hesaplandı</span>
-                      </li>
-                    );
-                  })}
-                </ol>
+                {completeOnes.length > 0 ? (
+                  <ol className="ranking-list">{completeOnes.map(renderEntry)}</ol>
+                ) : (
+                  <p className="profile-empty">Hiçbir fırsatın bilgisi tam değil. “Kendi puanların” bölümünden her fırsata Konum ve Öğrenme fırsatı puanı ver. Önemsemediğin ölçütün önemini 0 yapabilirsin.</p>
+                )}
+                {incompleteOnes.length > 0 && (
+                  <>
+                    <h4>Bilgisi eksik olanlar</h4>
+                    <ul className="ranking-list">{incompleteOnes.map(renderEntry)}</ul>
+                  </>
+                )}
               </>
             )}
           </div>

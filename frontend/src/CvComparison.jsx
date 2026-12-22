@@ -17,36 +17,38 @@ const GROUPS = [
   {
     key: "missing",
     title: "CV'nde de profilinde de yok",
-    note: "Bunları biliyorsan önce profiline, sonra CV'ne ekle. Bilmiyorsan öğrenilecek bir konu olarak düşün; CV'ne yazma.",
+    note: "Bu liste eksiklerin değil, sıradaki adımların. Bildiklerini “Profil ve eşleşme” ekranından profiline, sonra CV'ne ekle. Bilmediklerin öğrenebileceğin konular; CV'ne yazma.",
     empty: "CV'nde de profilinde de olmayan beceri yok.",
   },
 ];
 
 function compareErrorMessage(error) {
   if (error.errorCode === "job_text_too_large" || error.status === 413) {
-    return "CV metni 100 KB sınırını aşıyor. Daha kısa bir metin dene.";
+    return "CV metni çok uzun (100 KB sınırı; ı, ş, ğ gibi harfler iki kat yer tutar). Biraz kısaltıp tekrar dene.";
   }
   if (error.status === 429) return error.message;
   return "CV karşılaştırılamadı. Lütfen tekrar dene.";
 }
 
-export default function CvComparison({ jobAnalysis, api, token, email }) {
-  const [text, setText] = useState("");
+// draft: menü değişince bileşen ekrandan kalkar; yazılan CV bu sürede yalnızca App'in belleğinde durur.
+export default function CvComparison({ jobAnalysis, api, token, email, draft = "", onDraftChange }) {
+  const [text, setText] = useState(draft);
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
   const [comparison, setComparison] = useState(null);
   const textRef = useRef(text);
+  const rememberRef = useRef(remember);
   const requestId = useRef(0);
   textRef.current = text;
+  rememberRef.current = remember;
 
   useEffect(() => {
     const saved = loadSavedCv(email);
-    if (saved && !textRef.current) {
-      setText(saved);
-      setRemember(true);
-    }
+    if (!saved) return;
+    setRemember(true);
+    if (!textRef.current) setText(saved);
   }, [email]);
 
   useEffect(() => {
@@ -54,7 +56,15 @@ export default function CvComparison({ jobAnalysis, api, token, email }) {
     setComparison(null);
     setError("");
     setBusy(false);
+    // Ekrandan kalkınca (ör. çıkış) bekleyen cevap CV'yi yeniden saklamasın.
+    return () => { requestId.current += 1; };
   }, [jobAnalysis]);
+
+  function changeText(value) {
+    setText(value);
+    setError("");
+    onDraftChange?.(value);
+  }
 
   function changeRemember(checked) {
     setRemember(checked);
@@ -69,7 +79,7 @@ export default function CvComparison({ jobAnalysis, api, token, email }) {
     setBusy(true);
     setError("");
     setComparison(null);
-    setStorageError(remember && !saveCv(email, text));
+    setStorageError(false);
     try {
       const cv = await api.request("/job-analysis", {
         method: "POST",
@@ -77,6 +87,7 @@ export default function CvComparison({ jobAnalysis, api, token, email }) {
         body: JSON.stringify({ text }),
       });
       if (current !== requestId.current) return;
+      setStorageError(rememberRef.current && !saveCv(email, text));
       setComparison({ groups: groupSkills(jobAnalysis.skills, cv.skills), cvEmpty: !cv.skills?.length });
     } catch (compareError) {
       if (current === requestId.current && compareError.status !== 401) {
@@ -96,20 +107,20 @@ export default function CvComparison({ jobAnalysis, api, token, email }) {
       <h4 id="cv-comparison-title">CV'nle karşılaştır</h4>
       {noJobSkills ? (
         <p className="analysis-explanation">
-          Bu ilanda katalogda tanınan beceri bulunamadı, bu yüzden CV'nle karşılaştırma yapılamıyor.
+          Bu ilandan beceri tanıyamadığımız için CV'nle karşılaştıramıyoruz. Aşağıdan beceri ekleyip ilanı yeniden analiz edebilirsin.
         </p>
       ) : (
         <form className="analysis-form" onSubmit={compare}>
           <p className="analysis-explanation">
-            CV metnin sunucuda saklanmaz; yalnızca becerileri bulmak için gönderilir. Katalogda olmayan beceriler tanınmaz.
+            CV'ni Word veya PDF dosyasından kopyalayıp aşağıya yapıştır. Metin yalnızca becerileri bulmak için gönderilir, sunucuda saklanmaz. Sistemin tanımadığı beceriler sonuçta görünmez.
           </p>
           <label htmlFor="cv-text">CV metnin</label>
-          <textarea id="cv-text" rows={8} maxLength={100000} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea id="cv-text" rows={8} maxLength={100000} value={text} onChange={(e) => changeText(e.target.value)} />
           <label className="crm-checkbox">
             <input type="checkbox" checked={remember} onChange={(e) => changeRemember(e.target.checked)} />
             Bu tarayıcıda hatırla
           </label>
-          <p className="muted">Ortak kullanılan bir bilgisayarda işaretleme. İşareti kaldırırsan saklanan CV silinir.</p>
+          <p className="muted">İşaretlersen CV'n bu bilgisayardaki tarayıcıda durur; işareti kaldırınca veya çıkış yapınca silinir. Ortak bilgisayarda işaretleme.</p>
           {storageError && (
             <p className="form-error" role="alert">CV bu tarayıcıda saklanamadı. Karşılaştırma yine de yapıldı.</p>
           )}

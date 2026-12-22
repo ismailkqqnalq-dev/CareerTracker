@@ -1,17 +1,7 @@
 import { useRef, useState } from "react";
+import { SKILL_CATEGORIES } from "./JobAnalysisResults.jsx";
 
-// JobAnalysisResults.jsx içindeki kategorilerle aynı.
-const CATEGORIES = [
-  ["language", "Programlama dili"],
-  ["framework", "Framework"],
-  ["database", "Veritabanı"],
-  ["tool", "Araç"],
-  ["runtime", "Çalışma ortamı"],
-  ["library", "Kütüphane"],
-  ["platform", "Platform"],
-  ["cloud", "Bulut"],
-  ["concept", "Kavram"],
-];
+const CATEGORIES = Object.entries(SKILL_CATEGORIES);
 
 const json = (token, method, body) => ({ method, token, body: JSON.stringify(body) });
 
@@ -84,7 +74,7 @@ export default function NewPersonalSkill({ suggestion, api, token, disabled = fa
     <form className="crm-form" onSubmit={submit}>
       <div className="crm-field">
         <label htmlFor={nameId}>Beceri adı</label>
-        <input id={nameId} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <input id={nameId} autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="crm-field">
         <label htmlFor={categoryId}>Kategori</label>

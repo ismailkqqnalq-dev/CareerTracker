@@ -94,7 +94,7 @@ describe("CvComparison", () => {
 
   it("explains when the job has no recognised skill, without a form", () => {
     const { api } = setup({ jobAnalysis: { skills: [] } });
-    expect(screen.getByText(/karşılaştırma yapılamıyor/)).toBeTruthy();
+    expect(screen.getByText(/karşılaştıramıyoruz/)).toBeTruthy();
     expect(screen.queryByLabelText("CV metnin")).toBeNull();
     expect(api.request).not.toHaveBeenCalled();
   });
@@ -233,7 +233,7 @@ describe("App içinde CV karşılaştırma", () => {
       return { status: 200, ok: true, json: async () => body };
     }));
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Beceri önerileri/ }));
+    fireEvent.click(screen.getByRole("button", { name: /İlan analizi/ }));
 
     const analyze = async (text) => {
       fireEvent.change(await screen.findByLabelText("İlan metni"), { target: { value: text } });
@@ -257,5 +257,55 @@ describe("App içinde CV karşılaştırma", () => {
     fireEvent.click(screen.getByRole("button", { name: "Çıkış yap" }));
     await waitFor(() => expect(loadSavedCv("a@b.com")).toBe(""));
     sessionStorage.clear();
+  });
+
+  it("menü değişince CV metni kalır; başka sekmede çıkış yapılınca bu sekme de kapanır ve CV geri yazılmaz", async () => {
+    sessionStorage.setItem("careertracker_token", "temporary-test-token");
+    localStorage.setItem("careertracker_session", "1");
+    const analysis = { role: null, metadata: {}, skills: job.skills, unrecognized_terms: [], profile_match: null };
+    let analyses = 0;
+    let finishCv;
+    vi.stubGlobal("fetch", vi.fn(async (url) => {
+      const reply = (body) => ({ status: 200, ok: true, json: async () => body });
+      if (url.endsWith("/auth/me")) return reply({ email: "a@b.com" });
+      if (!url.endsWith("/job-analysis")) return reply([]);
+      analyses += 1;
+      if (analyses === 2) await new Promise((resolve) => { finishCv = resolve; });
+      return reply(analysis);
+    }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /İlan analizi/ }));
+    fireEvent.change(await screen.findByLabelText("İlan metni"), { target: { value: "ilan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Metni analiz et" }));
+    await screen.findByLabelText("CV metnin");
+    type("CV'm");
+    fireEvent.click(screen.getByRole("button", { name: /Hesap ayarları/ }));
+    fireEvent.click(screen.getByRole("button", { name: /İlan analizi/ }));
+    expect(screen.getByLabelText("CV metnin").value).toBe("CV'm");
+
+    fireEvent.click(screen.getByLabelText("Bu tarayıcıda hatırla"));
+    compare();
+    await waitFor(() => expect(finishCv).toBeTruthy());
+    localStorage.removeItem("careertracker_session");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: "careertracker_session", newValue: null })); });
+    expect(screen.getByRole("button", { name: "Giriş yap" })).toBeTruthy();
+    await act(async () => { finishCv(); });
+    expect(loadSavedCv("a@b.com")).toBe("");
+    sessionStorage.clear();
+  });
+});
+
+describe("kullanıcı denemesinde bulunan CV hataları", () => {
+  it("reddedilen CV saklanmaz; metin değişince hata kalkar", async () => {
+    const request = vi.fn(async () => { throw new ApiError(413, "job_text_too_large"); });
+    setup({ request });
+    type("çok uzun");
+    fireEvent.click(screen.getByLabelText("Bu tarayıcıda hatırla"));
+    compare();
+    expect((await screen.findByRole("alert")).textContent).toContain("100 KB");
+    expect(loadSavedCv("a@b.com")).toBe("");
+    type("kısa");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "CV'mle karşılaştır" })).toBeTruthy();
   });
 });

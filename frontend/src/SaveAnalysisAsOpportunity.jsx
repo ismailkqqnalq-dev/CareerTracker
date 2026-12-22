@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { OPPORTUNITY_STATUSES } from "./CrmWorkspace.jsx";
 
 const today = () => {
@@ -37,7 +37,7 @@ function initialForm(result) {
     type: "İş",
     status: OPPORTUNITY_STATUSES[0],
     location: (metadata.location?.value || "").slice(0, 200),
-    job_link: httpUrlOrEmpty(metadata.application_url?.value),
+    job_link: httpUrlOrEmpty(metadata.application_url?.value) || httpUrlOrEmpty(result.sourceUrl),
     notes: notes.slice(0, 5000),
   };
 }
@@ -57,6 +57,7 @@ export default function SaveAnalysisAsOpportunity({ result, api, token, onNaviga
     () => new Set((result.skills || []).map((skill) => skill.skill_id)),
   );
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [saveError, setSaveError] = useState("");
   const [saved, setSaved] = useState(null);
 
@@ -73,6 +74,9 @@ export default function SaveAnalysisAsOpportunity({ result, api, token, onNaviga
 
   async function submit(event) {
     event.preventDefault();
+    // Çift tıklamada ikinci gönderim, düğme pasifleşmeden önce gelebilir.
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setSaveError("");
     try {
@@ -93,6 +97,7 @@ export default function SaveAnalysisAsOpportunity({ result, api, token, onNaviga
     } catch (error) {
       if (error.status !== 401) setSaveError(saveErrorMessage(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
