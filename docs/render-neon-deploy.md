@@ -83,4 +83,4 @@ Portföy için şifresi README'de yayımlanan bir demo hesabı kullanılacaksa:
 
 - **Soğuk başlangıç (Cold start):** Render Free 15 dakika istek gelmezse servisi uyutur; ilk istek ~30–50 saniye sürebilir. Neon da 5 dakika boşta kalınca uyur; `pool_pre_ping=True` ve `pool_recycle=300` sayesinde uyanma sırasında kopuk bağlantı hatası oluşmaz.
 - **OCR devre dışı:** 512 MB RAM sınırına sığmak için `deploy/Dockerfile.render` opsiyonel `rapidocr` / `onnxruntime` paketlerini kurmaz. `/api/ocr/extract` çağrıları `503 ocr_engine_unavailable` döner; tüm CRM, ilan metni analizi, beceri eşleştirme, gündem, asistan ve e-posta yönlendirme özellikleri çalışır.
-- **Planlanan sonraki adım:** İlan sayfalarından tek tıkla metin ve URL alıp analiz ettirmek için sunucu RAM'i tüketmeyen masaüstü tarayıcı eklentisi (Manifest V3) eklenecektir.
+- **Tarayıcı eklentisi:** `extension/` varsayılan olarak yerel arayüze bağlanır. Canlı siteyle kullanmak için `extension/background.js` içindeki `APP_URL` değerini sitenin adresiyle değiştirip eklentiyi yenileyin.
