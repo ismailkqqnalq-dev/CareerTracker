@@ -25,6 +25,8 @@ Eklenti her ilanı yeni sekmede açar; CV'yi her seferinde yapıştırmak zahmet
 1. **Given** "Bu tarayıcıda hatırla" işaretli, **When** yeni sekme açılır, **Then** CV kutuda hazırdır.
 2. **Given** işaretli değil, **Then** CV hiçbir yerde saklanmaz. İşaret kaldırılınca saklanan metin silinir.
 3. **Given** kullanıcı çıkış yapar veya başka hesapla girer, **Then** saklanan CV görünmez.
+4. **Given** "Bu tarayıcıda hatırla" işaretli, **Then** CV ancak karşılaştırma başarılı olunca saklanır; reddedilen metin saklanmaz.
+5. **Given** kullanıcı menüde başka ekrana geçip döner, **Then** yazdığı CV metni kutuda durur; çıkışta silinir.
 
 ### Edge Cases
 
