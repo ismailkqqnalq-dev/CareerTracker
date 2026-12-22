@@ -8,6 +8,7 @@ import CrmWorkspace, { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./CrmWorkspace.jsx
 import AccountPanel from "./AccountPanel.jsx";
 import AssistantPanel from "./AssistantPanel.jsx";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
+import { clearJobTextFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
 import { ForgotPasswordForm, ResetPasswordForm, clearResetTokenFromUrl, readResetTokenFromUrl } from "./PasswordReset.jsx";
 import { PrivacyLink } from "./PrivacyNotice.jsx";
 
@@ -246,18 +247,21 @@ function App() {
   const [notice, setNotice] = useState("");
   const [newSkill, setNewSkill] = useState("");
   const [submittingSuggestion, setSubmittingSuggestion] = useState(false);
-  const [jobText, setJobText] = useState("");
+  const [importedText] = useState(readJobTextFromUrl);
+  const [jobText, setJobText] = useState(importedText ?? "");
   const [jobAnalysis, setJobAnalysis] = useState(null);
   const [analyzingJob, setAnalyzingJob] = useState(false);
   const [jobImage, setJobImage] = useState(null);
   const [ocrResult, setOcrResult] = useState(null);
   const [extractingText, setExtractingText] = useState(false);
-  const [activeView, setActiveView] = useState("overview");
+  const [activeView, setActiveView] = useState(importedText ? "suggestions" : "overview");
   const [menuOpen, setMenuOpen] = useState(false);
   const [resetToken, setResetToken] = useState(readResetTokenFromUrl);
 
   useEffect(() => {
     clearResetTokenFromUrl();
+    // Eklentiden gelen metin bellekte; adres, StrictMode çift çalışmasına takılmamak için burada silinir.
+    clearJobTextFromUrl();
   }, []);
 
   const logout = useCallback(() => {
