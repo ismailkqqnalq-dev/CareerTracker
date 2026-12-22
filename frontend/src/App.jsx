@@ -7,6 +7,8 @@ import SaveAnalysisAsOpportunity from "./SaveAnalysisAsOpportunity.jsx";
 import CrmWorkspace, { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./CrmWorkspace.jsx";
 import AccountPanel from "./AccountPanel.jsx";
 import AssistantPanel from "./AssistantPanel.jsx";
+import CvComparison from "./CvComparison.jsx";
+import { clearSavedCv } from "./cvComparison.js";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
 import NewPersonalSkill from "./NewPersonalSkill.jsx";
 import { clearJobTextFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
@@ -295,6 +297,7 @@ function App() {
   const signOut = useCallback(async () => {
     // Sunucudaki yenileme token'ı iptal edilir; ağ hatası çıkışı engellemez.
     await api.request("/auth/logout", { method: "POST", headers: SESSION_HEADERS }).catch(() => {});
+    clearSavedCv();
     logout();
   }, [api, logout]);
 
@@ -593,7 +596,7 @@ function App() {
           <AssistantPanel api={api} token={token} />
         ) : activeView === "account" ? (
           <>
-            <AccountPanel api={api} token={token} email={user?.email} onAccountDeleted={() => { setActiveView("overview"); logout(); }} />
+            <AccountPanel api={api} token={token} email={user?.email} onAccountDeleted={() => { setActiveView("overview"); clearSavedCv(); logout(); }} />
             <div className="account-panel"><EmailForwardingPanel api={api} token={token} /></div>
           </>
         ) : activeView === "analytics" ? (
@@ -663,6 +666,7 @@ function App() {
             </button>
           </form>
           {jobAnalysis && <JobAnalysisResults result={jobAnalysis} onSuggestTerm={suggestAnalysisTerm} />}
+          <CvComparison jobAnalysis={jobAnalysis} api={api} token={token} email={user?.email} />
           {jobAnalysis && <SaveAnalysisAsOpportunity result={jobAnalysis} api={api} token={token} onNavigate={setActiveView} />}
         </section>
 
