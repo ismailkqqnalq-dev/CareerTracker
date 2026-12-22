@@ -8,6 +8,7 @@ import CrmWorkspace, { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./CrmWorkspace.jsx
 import AccountPanel from "./AccountPanel.jsx";
 import AssistantPanel from "./AssistantPanel.jsx";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
+import NewPersonalSkill from "./NewPersonalSkill.jsx";
 import { clearJobTextFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
 import { ForgotPasswordForm, ResetPasswordForm, clearResetTokenFromUrl, readResetTokenFromUrl } from "./PasswordReset.jsx";
 import { PrivacyLink } from "./PrivacyNotice.jsx";
@@ -701,7 +702,7 @@ function App() {
                   </div>
 
                   <div className="mapping-area">
-                    <div className="mapping-heading"><div><h3>Hangi beceriyle eşleşiyor?</h3><p className="muted">Önerilenlerden seç veya katalogda ara. Eşleştirme yalnızca senin hesabın için geçerlidir.</p></div></div>
+                    <div className="mapping-heading"><div><h3>Hangi beceriyle eşleşiyor?</h3><p className="muted">Aynı becerinin farklı yazımıysa seç veya katalogda ara. Katalogda yoksa yeni beceri olarak ekle.</p></div></div>
                     {(candidates[suggestion.id] || []).length > 0 && !search[suggestion.id] && <p className="recommendation-label">Yakın eşleşmeler</p>}
                     <div className="candidate-list">
                       {options.slice(0, 5).map((skill) => {
@@ -719,6 +720,7 @@ function App() {
                       {options.length ? options.slice(0, 8).map((skill) => <button key={skill.id} role="option" aria-selected={Number(selected[suggestion.id]) === skill.id} onClick={() => { setSelected((current) => ({ ...current, [suggestion.id]: skill.id })); setSearch((current) => ({ ...current, [suggestion.id]: "" })); }}>{skill.name}<span>{skill.category || ""}</span></button>) : <p>Bu aramayla eşleşen beceri bulunamadı.</p>}
                     </div>}
                     <div className="card-actions"><span className="selection-summary">{selectedSkill ? <>Seçilen: <strong>{selectedSkill.name}</strong></> : "Eşleştirme seçilmedi"}</span><button type="button" className="button button-quiet" disabled={resolving === suggestion.id} onClick={() => rejectSuggestion(suggestion)}>Reddet</button><button className="button button-primary" disabled={!selectedSkill || resolving === suggestion.id} onClick={() => mapSuggestion(suggestion)}>{resolving === suggestion.id ? "Eşleştiriliyor…" : "Eşleştirmeyi onayla"}</button></div>
+                    <NewPersonalSkill suggestion={suggestion} api={api} token={token} disabled={resolving === suggestion.id} onAdded={async (skill) => { setError(""); setNotice(`“${skill.name}” becerisi eklendi.`); await load(token); }} />
                   </div>
                 </article>
               );
