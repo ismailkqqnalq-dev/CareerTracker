@@ -231,3 +231,18 @@
 @media(max-width:900px){.auth-layout.auth-split{grid-template-columns:1fr}.auth-showcase{padding:36px 24px 30px;gap:24px}.auth-showcase-board{display:none}.auth-split .auth-card{margin:-18px 16px 32px;width:auto;max-width:460px;justify-self:stretch;place-self:center stretch}}
 @media(max-width:760px){.crm-resource-heading.has-layout-toggle{flex-direction:row;align-items:center}.crm-resource-heading.has-layout-toggle>.button{width:auto}.kanban-board{grid-auto-columns:minmax(78vw,1fr)}}
 @media(min-width:761px){.app-section-nav{top:96px}}
+
+/* Başvuru sıralama */
+.ranking-panel fieldset{margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.ranking-panel legend{padding:0 6px;font-size:13px;font-weight:700}
+.ranking-panel select,.ranking-panel input[type=search]{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:13px}
+.ranking-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px;max-height:240px;overflow-y:auto;margin:8px 0 0;padding:0;list-style:none;font-size:13px}
+.ranking-weights{display:flex;flex-wrap:wrap;gap:12px 22px}
+.ranking-weights>div,.ranking-rating>span{display:flex;align-items:center;gap:8px;font-size:13px}
+.ranking-rating{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:9px 0;font-size:13px}
+.ranking-rating+.ranking-rating{border-top:1px solid var(--line)}
+.ranking-rating>strong{flex:1 1 220px}
+.ranking-list{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.ranking-list>li{padding:13px 16px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+.ranking-list ul{display:flex;flex-wrap:wrap;gap:4px 18px;margin:7px 0;padding:0;list-style:none}
+.ranking-score{font-weight:700;color:var(--purple)}

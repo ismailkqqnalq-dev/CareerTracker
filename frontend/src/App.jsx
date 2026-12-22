@@ -11,6 +11,7 @@ import CvComparison from "./CvComparison.jsx";
 import { clearSavedCv } from "./cvComparison.js";
 import EmailForwardingPanel from "./EmailForwardingPanel.jsx";
 import NewPersonalSkill from "./NewPersonalSkill.jsx";
+import RankingPanel from "./RankingPanel.jsx";
 import { clearJobTextFromUrl, readJobTextFromUrl } from "./jobTextImport.js";
 import { ForgotPasswordForm, ResetPasswordForm, clearResetTokenFromUrl, readResetTokenFromUrl } from "./PasswordReset.jsx";
 import { PrivacyLink } from "./PrivacyNotice.jsx";
@@ -54,6 +55,7 @@ const NAV_GROUPS = [
     ["suggestions", "Beceri önerileri", "✧", false],
     ["profile", "Profil ve eşleşme", "◎", false],
     ["analytics", "Başvuru analizi", "▤", false],
+    ["ranking", "Başvuru sıralama", "⇅", false],
   ] },
   { label: "HESAP", items: [["account", "Hesap ayarları", "⚙", false]] },
 ];
@@ -584,8 +586,8 @@ function App() {
         <div className="page-heading">
           <div>
             <p className="eyebrow">{VIEW_TITLES[activeView] || activeView === "assistant" ? "KİŞİSEL ÇALIŞMA ALANIN" : activeView === "account" ? "HESAP" : "BECERİ VE İLAN MERKEZİ"}</p>
-            <h1>{VIEW_TITLES[activeView] || (activeView === "suggestions" ? "Beceri önerileri" : activeView === "profile" ? "Profil ve fırsat eşleşmesi" : activeView === "account" ? "Hesap ayarları" : activeView === "assistant" ? "Asistan" : "Başvuru analizi")}</h1>
-            <p className="muted heading-copy">{VIEW_TITLES[activeView] ? VIEW_DESCRIPTIONS[activeView] : activeView === "suggestions" ? "Sistemin tanımadığı becerileri eşleştir, ilan metnini incele ve beceri analizini kullan." : activeView === "profile" ? "Profil becerilerini yönet ve kendi fırsatlarınla karşılaştır." : activeView === "account" ? "Şifreni değiştir, verilerini indir, e-posta yönlendirmeyi kur veya hesabını sil." : activeView === "assistant" ? "Başvuruların, görevlerin ve becerilerin hakkında soru sor." : "Başvurularının aylara göre dağılımını incele."}</p>
+            <h1>{VIEW_TITLES[activeView] || (activeView === "suggestions" ? "Beceri önerileri" : activeView === "profile" ? "Profil ve fırsat eşleşmesi" : activeView === "account" ? "Hesap ayarları" : activeView === "assistant" ? "Asistan" : activeView === "ranking" ? "Başvuru sıralama" : "Başvuru analizi")}</h1>
+            <p className="muted heading-copy">{VIEW_TITLES[activeView] ? VIEW_DESCRIPTIONS[activeView] : activeView === "suggestions" ? "Sistemin tanımadığı becerileri eşleştir, ilan metnini incele ve beceri analizini kullan." : activeView === "profile" ? "Profil becerilerini yönet ve kendi fırsatlarınla karşılaştır." : activeView === "account" ? "Şifreni değiştir, verilerini indir, e-posta yönlendirmeyi kur veya hesabını sil." : activeView === "assistant" ? "Başvuruların, görevlerin ve becerilerin hakkında soru sor." : activeView === "ranking" ? "Başvurularını senin için önemli olan ölçütlere göre karşılaştır." : "Başvurularının aylara göre dağılımını incele."}</p>
           </div>
           {activeView === "suggestions" && <div className="count-card"><span className="count-number">{pendingCount}</span><span>bekleyen öneri</span></div>}
         </div>
@@ -601,6 +603,8 @@ function App() {
           </>
         ) : activeView === "analytics" ? (
           <ApplicationAnalyticsPanel api={api} token={token} />
+        ) : activeView === "ranking" ? (
+          <RankingPanel api={api} token={token} email={user?.email} />
         ) : activeView === "profile" ? (
           <ProfileMatchPanel api={api} token={token} skills={skills} />
         ) : (
