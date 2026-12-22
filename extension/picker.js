@@ -45,10 +45,14 @@
   const status = make("note", "status");
   const alertBox = make("note error", "alert");
   const bar = make("bar");
-  bar.textContent = "İlan bölümüne tıkla · ↑ ↓ büyüt/küçült · Esc vazgeç";
+  bar.setAttribute("role", "status");
   stack.append(status, alertBox, bar);
   root.append(box, stack);
   document.documentElement.appendChild(host);
+  // Ekran okuyucu sonradan değişen bölgeyi okur; bu yüzden metin eklendikten sonra yazılır.
+  setTimeout(() => {
+    bar.textContent = "İlan bölümü seçili: Enter ya da tıkla aktar · ↑ ↓ büyüt/küçült · Esc vazgeç";
+  }, 50);
 
   const show = (kind, text = "") => {
     status.textContent = kind === "status" ? text : "";
@@ -66,6 +70,45 @@
     let node = el;
     while (node !== body && node.textContent.length < MIN_TEXT) node = node.parentElement;
     return node;
+  };
+
+  const textLength = (el) => (el.innerText ?? "").trim().length;
+  const inView = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  };
+
+  // Başlangıç bölümü: ana içerik öğesi; yoksa gövdeden başlayıp metnin çoğunu taşıyan çocuğa inilir.
+  const pickInitial = () => {
+    let best = null;
+    for (const el of body.querySelectorAll("main, article, [role='main']")) {
+      if (inView(el) && textLength(el) >= MIN_TEXT && (!best || textLength(el) > textLength(best))) best = el;
+    }
+    if (best) return best;
+    let node = body;
+    for (;;) {
+      const total = textLength(node);
+      let top = null;
+      for (const child of node.children) {
+        if (inView(child) && (!top || textLength(child) > textLength(top))) top = child;
+      }
+      if (!top || textLength(top) < total * 0.6 || textLength(top) < MIN_TEXT) break;
+      node = top;
+    }
+    return textLength(node) > 0 ? node : null;
+  };
+
+  // Küçültme (↓) için seçili bölümün içinde metni en çok taşıyan yoldan bir başlangıç noktası.
+  const deepest = (el) => {
+    let node = el;
+    for (;;) {
+      let top = null;
+      for (const child of node.children) {
+        if (!top || textLength(child) > textLength(top)) top = child;
+      }
+      if (!top || textLength(top) === 0) return node;
+      node = top;
+    }
   };
 
   const draw = () => {
@@ -171,6 +214,13 @@
   const on = (type, handler, passive) =>
     window.addEventListener(type, handler, { capture: true, passive, signal: abort.signal });
 
+  // Fare kıpırdamadan da çalışsın: uygun bir bölüm hemen vurgulanır. Kendiliğinden hiçbir şey aktarılmaz.
+  current = pickInitial();
+  if (current) {
+    origin = deepest(current);
+    draw();
+  }
+
   on("pointermove", (e) => {
     x = e.clientX;
     y = e.clientY;
@@ -191,7 +241,40 @@
     on(type, swallow, false);
   }
 
+  // Sayfanın klavye işleyicileri bu tuşları görmesin.
+  const KEYS = ["Escape", "Enter", "ArrowUp", "ArrowDown"];
+  on("keyup", (e) => {
+    if (!KEYS.includes(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, false);
+  on("keypress", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, false);
+
+  // Seçim modu kapandıktan sonra gelen tuş bırakma olayı da sayfaya ulaşmasın.
+  const swallowKeyUp = (key) => {
+    const handler = (e) => {
+      if (e.key !== key) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.removeEventListener("keyup", handler, true);
+    };
+    window.addEventListener("keyup", handler, true);
+    setTimeout(() => window.removeEventListener("keyup", handler, true), 1500);
+  };
+
   on("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") swallowKeyUp(e.key);
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // Yalnızca gerçek tuş vuruşu aktarır; sayfanın üreteceği sahte olay aktaramaz.
+      if (e.isTrusted && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) select({ detail: 0 });
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopImmediatePropagation();

@@ -12,7 +12,28 @@ globalThis.CareerTrackerTransfer = {
     return bytes > this.MAX_REQUEST_BYTES ? "too_large" : null;
   },
 
-  buildUrl(appUrl, text) {
-    return `${appUrl}/#ilan-metni=${encodeURIComponent(text.trim().toWellFormed())}`;
+  MAX_PAGE_URL_LENGTH: 2000,
+
+  // Sayfa adresi: yalnızca http/https; # kısmı ve kullanıcı bilgisi atılır. Uygun değilse "".
+  cleanPageUrl(pageUrl) {
+    if (typeof pageUrl !== "string") return "";
+    let url;
+    try {
+      url = new URL(pageUrl);
+    } catch {
+      return "";
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    url.username = "";
+    url.password = "";
+    url.hash = "";
+    const clean = url.href;
+    return clean.length > this.MAX_PAGE_URL_LENGTH ? "" : clean;
+  },
+
+  buildUrl(appUrl, text, pageUrl) {
+    const base = `${appUrl}/#ilan-metni=${encodeURIComponent(text.trim().toWellFormed())}`;
+    const link = this.cleanPageUrl(pageUrl);
+    return link ? `${base}&ilan-adresi=${encodeURIComponent(link)}` : base;
   },
 };

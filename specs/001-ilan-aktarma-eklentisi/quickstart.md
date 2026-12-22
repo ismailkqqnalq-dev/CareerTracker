@@ -25,5 +25,7 @@
 | 9 | `chrome://extensions` sayfasında eklentiye bas | "Bu sayfada çalışmıyor" penceresi | US3-3 |
 | 10 | Bağlantı içeren bölüme tıkla | Bağlantı açılmaz | Edge case |
 | 11 | ↑ ve ↓ tuşlarına bas | Vurgulanan bölüm büyür ve küçülür | FR-013 |
+| 12 | Simgeye bas, fareye dokunmadan Enter'a bas | Ana bölüm baştan vurgulu; Enter yeni sekmeyi açar | Klavye |
+| 13 | Aktarım sonrası açılan adrese bak | `#ilan-metni=...&ilan-adresi=<ilan sayfası>` (ilk gezinti) | Adres |
 
 1–3 en az üç farklı ilan sitesinde tekrarlanır. Canlı sürümde ayrıca 1 numara, site uykudayken denenir.
