@@ -77,7 +77,7 @@ describe("ApplicationAnalyticsPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ApplicationAnalyticsPanel api={createApiClient()} token="test-token" />);
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Başvuru analizi yüklenemedi");
+    expect((await screen.findByRole("alert")).textContent).toContain("Başvuru istatistikleri yüklenemedi");
     fireEvent.click(screen.getByRole("button", { name: "Yeniden dene" }));
 
     expect(await screen.findByText("2 başvuru")).toBeTruthy();

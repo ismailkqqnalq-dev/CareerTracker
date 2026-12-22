@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "CareerTracker İlan Aktarma",
+  "version": "0.1.0",
+  "description": "İlan sayfasında seçtiğin bölümün yazısını CareerTracker'ın analiz kutusuna aktarır.",
+  "minimum_chrome_version": "127",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "İlanı CareerTracker'a aktar"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

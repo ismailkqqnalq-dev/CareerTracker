@@ -131,7 +131,7 @@ _REQUIRED_HEADING = re.compile(
     r"what we[ \t]+expect[ \t]+from[ \t]+you|"
     r"what we[ \t]+(?:need[ \t]+from[ \t]+you|expect[ \t]+you[ \t]+to[ \t]+know)|"
     r"must[- ]haves?|"
-    r"aranan[ \t]+(?:nitelikler|ozellikler|yetkinlikler)|"
+    r"aranan(?:[ \t]+(?:nitelik|ozellik|yetkinlik)(?:ler)?)?|"
     r"istenen[ \t]+(?:nitelikler|ozellikler|yetkinlikler)|"
     r"temel[ \t]+(?:nitelikler|yetkinlikler)|"
     r"gerekli[ \t]+(?:nitelikler|ozellikler|yetkinlikler)|"
@@ -154,6 +154,7 @@ _PREFERRED_HEADING = re.compile(
     r"tercihen|tercih sebebi|"
     r"tercih edilen(?:[ \t]+(?:beceriler|nitelikler|yetkinlikler))?|"
     r"arti sayilan[ \t]+(?:ozellikler|yetkinlikler|beceriler)|"
+    r"arti(?:lar|[ \t]+olarak|[ \t]+puan)?|"
     r"one cikan ozellikler|avantaj)[ \t]*[:\uff1a]?",
     re.IGNORECASE,
 )
@@ -575,6 +576,102 @@ def _line_section(line: str, current: str) -> tuple[str, bool]:
     return current, False
 
 
+_LEADING_BULLET = re.compile(r"^[ \t]*(?:[-*\u2022\u00b7][ \t]+)?")
+
+
+def _inline_section_label(line: str) -> str | None:
+    """Section named by a "Tercihen: Go, Terraform" style label, for that line only."""
+    clean_line = _LEADING_BULLET.sub("", line, count=1)
+    separator_indices = [
+        index for separator in (":", "\uff1a") if (index := clean_line.find(separator)) >= 0
+    ]
+    if not separator_indices:
+        return None
+    separator_index = min(separator_indices)
+    if not clean_line[separator_index + 1 :].strip():
+        return None  # stand-alone heading; _line_section handles it
+    label = _fold_for_matching(clean_line[:separator_index].strip())
+    if _REQUIRED_HEADING.fullmatch(label):
+        return "required"
+    if _PREFERRED_HEADING.fullmatch(label):
+        return "preferred"
+    return None
+
+
+# A negation only counts when it follows the skill inside the same clause.
+_CLAUSE_END = re.compile(r"[.;!?](?=\s|$)|,|\b(?:ama|fakat|ancak|but)\b")
+_ABSENT_PHRASE = re.compile(
+    r"\b(?:gerekmiyor|gerekmez|aranmiyor|bilmiyorum|deneyimim yok|bilgim yok|tecrubem yok)\b"
+)
+_OPTIONAL_PHRASE = re.compile(
+    r"\b(?:zorunlu degil|sart degil|gerekli degil|not required)\b"
+)
+# "Python gerekli ve Java zorunlu degil": a positive marker between the skill and
+# the negation means the negation belongs to something else.
+_POSITIVE_MARKER = re.compile(r"\b(?:gerekli|gerekir|sart|zorunlu|aranan|istenir|required)\b")
+
+
+_NEGATION_WINDOW = 80
+_EXCEL_WINDOW = 20
+
+
+def _text_after(folded_line: str, start: int, size: int) -> str:
+    """Up to ``size`` characters after ``start``; never ends inside a word."""
+    window = folded_line[start : start + size]
+    end = start + size
+    if end < len(folded_line) and window and window[-1].isalnum() and folded_line[end].isalnum():
+        cut = len(window)
+        while cut and window[cut - 1].isalnum():
+            cut -= 1
+        window = window[:cut]
+    return window
+
+
+def _text_before(folded_line: str, end: int, size: int) -> str:
+    """Up to ``size`` characters before ``end``; never starts inside a word."""
+    begin = max(0, end - size)
+    window = folded_line[begin:end]
+    if begin > 0 and window and window[0].isalnum() and folded_line[begin - 1].isalnum():
+        cut = 0
+        while cut < len(window) and window[cut].isalnum():
+            cut += 1
+        window = window[cut:]
+    return window
+
+
+def _negation_effect(folded_line: str, match_end: int) -> str | None:
+    """"skip" (absent), "preferred" (optional) or None for one skill occurrence."""
+    window = _text_after(folded_line, match_end, _NEGATION_WINDOW)
+    clause_end = _CLAUSE_END.search(window)
+    clause = window[: clause_end.start()] if clause_end else window
+    for pattern, effect in ((_ABSENT_PHRASE, "skip"), (_OPTIONAL_PHRASE, "preferred")):
+        found = pattern.search(clause)
+        if found and not _POSITIVE_MARKER.search(clause[: found.start()]):
+            return effect
+    return None
+
+
+# English verb "excel" ("you will excel", "excel at Python") is not the product.
+_EXCEL_VERB_BEFORE = re.compile(
+    r"\b(?:will|can|could|would|should|must|might|who|you|we|they)\s+$"
+)
+_EXCEL_VERB_AFTER = re.compile(r"^\s+(?:at|in|as|when|despite)\b")
+
+
+def _is_excel_verb(folded_line: str, source_text: str, start: int, end: int) -> bool:
+    before_window = _text_before(folded_line, start, _EXCEL_WINDOW)
+    if _EXCEL_VERB_BEFORE.search(before_window):
+        return True
+    before = before_window.strip()
+    line_start = start <= _EXCEL_WINDOW and not before
+    verb_position = source_text[:1].islower() or line_start or (
+        bool(before) and before[-1] in ".!?:;"
+    )
+    return verb_position and bool(
+        _EXCEL_VERB_AFTER.match(_text_after(folded_line, end, _EXCEL_WINDOW))
+    )
+
+
 def _parse_metadata_line(line: str) -> tuple[str, str] | None:
     """Read only short, explicitly labeled metadata lines; never infer values."""
     clean_line = line.strip()
@@ -728,6 +825,12 @@ def analyze_job_text(db: Session, *, user_id: int, text: str) -> dict:
         if folded_alias:
             folded_alias_owners.setdefault(folded_alias, set()).add(skill_id)
 
+    # Bare "Excel" is not a catalog alias (generic word; see README). It is added
+    # here when nothing else claims it, and _is_excel_verb filters the verb.
+    excel_owners = folded_alias_owners.get("microsoft excel")
+    if excel_owners and len(excel_owners) == 1:
+        folded_alias_owners.setdefault("excel", set(excel_owners))
+
     # Folding may merge previously distinct spellings. Never assign an
     # ambiguous folded spelling to whichever skill happened to be visited first.
     alias_patterns = tuple(
@@ -784,6 +887,7 @@ def analyze_job_text(db: Session, *, user_id: int, text: str) -> dict:
 
         if is_heading:
             continue
+        line_section = _inline_section_label(clean_line) or section
 
         folded_line, source_spans = _fold_for_matching_with_offsets(line)
         candidate_matches = []
@@ -795,6 +899,10 @@ def analyze_job_text(db: Session, *, user_id: int, text: str) -> dict:
             source_start, source_end = _source_span(
                 source_spans, match_start, match_end
             )
+            if alias == "excel" and _is_excel_verb(
+                folded_line, line[source_start:source_end], match_start, match_end
+            ):
+                continue
             candidate_matches.append(
                 (match_start, match_end, alias, skill_id, source_start, source_end)
             )
@@ -881,6 +989,24 @@ def analyze_job_text(db: Session, *, user_id: int, text: str) -> dict:
             source_length=len(line),
         )
 
+        has_negation = bool(
+            _ABSENT_PHRASE.search(folded_line) or _OPTIONAL_PHRASE.search(folded_line)
+        )
+        occurrence_sections = {}
+        kept_matches = []
+        for match in accepted_matches:
+            effect = (
+                _negation_effect(folded_line, match[1])
+                if has_negation and match[3] is not None
+                else None
+            )
+            if effect == "skip":
+                continue
+            if effect == "preferred":
+                occurrence_sections[match[4], match[5]] = "preferred"
+            kept_matches.append(match)
+        accepted_matches = kept_matches
+
         if len(unrecognized_terms) < MAX_UNRECOGNIZED_TERMS:
             recognized_spans = [
                 (source_start, source_end)
@@ -927,7 +1053,9 @@ def analyze_job_text(db: Session, *, user_id: int, text: str) -> dict:
                 {
                     "line_number": line_number,
                     "matched_text": line[source_start:source_end],
-                    "section": section,
+                    "section": occurrence_sections.get(
+                        (source_start, source_end), line_section
+                    ),
                 }
             )
 

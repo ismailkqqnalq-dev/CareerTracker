@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SaveAnalysisAsOpportunity from "./SaveAnalysisAsOpportunity.jsx";
 import { ApiError } from "./api.js";
 
@@ -92,5 +92,25 @@ describe("SaveAnalysisAsOpportunity", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("artık katalogda yok");
     await waitFor(() => expect(screen.getByRole("button", { name: "Başvuru olarak kaydet" }).disabled).toBe(false));
+  });
+
+  it("çift tıklamada tek başvuru oluşturur", async () => {
+    const { api } = renderForm();
+    const form = screen.getByLabelText("Şirket").closest("form");
+
+    act(() => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    await screen.findByText(/başvurularına eklendi/);
+    expect(api.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("ilanda bağlantı yazmıyorsa eklentinin getirdiği sayfa adresini kullanır", () => {
+    const { application_url: _yok, ...metadata } = analysis.metadata;
+    renderForm({ result: { ...analysis, metadata, sourceUrl: "https://example.com/ilan/7" } });
+
+    expect(screen.getByLabelText("İlan bağlantısı").value).toBe("https://example.com/ilan/7");
   });
 });
